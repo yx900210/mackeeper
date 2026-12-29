@@ -68,3 +68,9 @@ open dist/MacKeeper.app
 ```
 
 退出 App 即释放断言，没有系统残留；卸载只需删除 `dist/MacKeeper.app`。
+
+## 许可证
+
+本项目采用 **GNU General Public License v3.0（GPL-3.0）** 开源，许可证全文见仓库根目录的 [LICENSE](LICENSE)，官方文本来源：[GNU GPL-3.0](https://www.gnu.org/licenses/gpl-3.0.html)。
+
+在 GPL-3.0 条款下，你可以自由使用、修改和分发本项目源码及衍生作品；分发衍生作品时需遵守 GPL-3.0 的相应条款并保留版权与许可声明。
