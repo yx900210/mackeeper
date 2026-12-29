@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import Combine
 import Darwin
-import PowerKeeperCore
+import MacKeeperCore
 
 enum PanelPalette {
     static let primaryText = Color.black.opacity(0.86)
@@ -47,7 +47,7 @@ struct MenuBarView: View {
 
     private var isPanelPreview: Bool {
         #if DEBUG
-        return ProcessInfo.processInfo.environment["POWERKEEPER_PANEL_PREVIEW"] == "1"
+        return ProcessInfo.processInfo.environment["MACKEEPER_PANEL_PREVIEW"] == "1"
         #else
         return false
         #endif
@@ -298,8 +298,8 @@ struct ExitIconButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
-        .help("退出 PowerKeeper")
-        .accessibilityLabel("退出 PowerKeeper")
+        .help("退出 MacKeeper")
+        .accessibilityLabel("退出 MacKeeper")
     }
 }
 

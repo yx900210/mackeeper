@@ -44,7 +44,7 @@ public final class KeepAwakeController: ObservableObject {
     public init() {
         var threshold = 15
         #if DEBUG
-        if let raw = ProcessInfo.processInfo.environment["POWERKEEPER_THRESHOLD"],
+        if let raw = ProcessInfo.processInfo.environment["MACKEEPER_THRESHOLD"],
            let override = Int(raw) {
             threshold = override
         }

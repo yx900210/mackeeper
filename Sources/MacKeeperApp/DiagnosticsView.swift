@@ -2,7 +2,7 @@
 import SwiftUI
 import AppKit
 import Combine
-import PowerKeeperCore
+import MacKeeperCore
 
 struct DiagnosticsView: View {
     @ObservedObject var controller: KeepAwakeController
@@ -36,7 +36,7 @@ struct DiagnosticsView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("PowerKeeper 诊断")
+                Text("MacKeeper 诊断")
                     .font(.title2.bold())
                 Spacer()
                 Button(controller.isActive ? "停用" : "激活") {

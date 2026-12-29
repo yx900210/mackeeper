@@ -1,5 +1,5 @@
 import Foundation
-import PowerKeeperCore
+import MacKeeperCore
 
 var failures = 0
 var checks = 0
@@ -80,8 +80,8 @@ Assertion status system-wide:
 Listed by owning process:
    pid 1464(Claude): [0x000003cd00018836] 00:07:59 NoIdleSleepAssertion named: "Electron"
    pid 409(powerd): [0x000002ab000184c4] 00:13:20 PreventUserIdleSystemSleep named: "Powerd - Prevent sleep while display is on"
-   pid 9000(PowerKeeper): [0x0000000000000001] 00:00:05 PreventUserIdleDisplaySleep named: "PowerKeeper: keep display awake"
-   pid 9000(PowerKeeper): [0x0000000000000002] 00:00:05 PreventUserIdleSystemSleep named: "PowerKeeper: prevent idle system sleep"
+   pid 9000(MacKeeper): [0x0000000000000001] 00:00:05 PreventUserIdleDisplaySleep named: "MacKeeper: keep display awake"
+   pid 9000(MacKeeper): [0x0000000000000002] 00:00:05 PreventUserIdleSystemSleep named: "MacKeeper: prevent idle system sleep"
 No kernel assertions.
 """
 let assertions = PmsetParser.parseAssertions(assertionsSample)
@@ -94,10 +94,10 @@ check(assertions.owners.first?.pid == 1464, "assertion owner pid")
 check(assertions.owners.first?.process == "Claude", "assertion owner process")
 check(assertions.owners.first?.type == "NoIdleSleepAssertion", "assertion owner type")
 check(assertions.owners.first?.name == "Electron", "assertion owner name")
-let pkOwners = assertions.owners(matching: "PowerKeeper")
-check(pkOwners.count == 2, "PowerKeeper owner filter")
-check(pkOwners.first?.pid == 9000, "PowerKeeper owner pid")
-check(pkOwners.first?.type == "PreventUserIdleDisplaySleep", "PowerKeeper owner type")
+let pkOwners = assertions.owners(matching: "MacKeeper")
+check(pkOwners.count == 2, "MacKeeper owner filter")
+check(pkOwners.first?.pid == 9000, "MacKeeper owner pid")
+check(pkOwners.first?.type == "PreventUserIdleDisplaySleep", "MacKeeper owner type")
 
 let stats = PmsetParser.parseStats("Sleep Count:1\nDark Wake Count:0\nUser Wake Count:1\n")
 check(stats.sleepCount == 1, "sleep count")

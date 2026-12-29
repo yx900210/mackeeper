@@ -66,7 +66,7 @@
 在“系统设置 > 墙纸 > 屏幕保护程序…”读到并临时修改：
 
 - 原始值：启动屏幕保护程序 20 分钟后；界面警告“显示器将在屏幕保护程序启动前进入睡眠状态”。
-- 临时改为 1 分钟后，关闭设置页；此时 cua-driver 持有 `PreventUserIdleDisplaySleep`（与 `caffeinate -d`/PowerKeeper 同一断言类型）。
+- 临时改为 1 分钟后，关闭设置页；此时 cua-driver 持有 `PreventUserIdleDisplaySleep`（与 `caffeinate -d`/MacKeeper 同一断言类型）。
 - idle 达到 242 秒（远超 1 分钟屏保阈值）时：显示器 awake，`CGSSessionScreenIsLocked` 键不存在（未锁屏），无 `ScreenSaverEngine` 进程，屏幕截图显示正常应用窗口而非屏保。
 - 随后把屏保恢复为 20 分钟并确认设置页显示“20分钟后”。
 
@@ -86,23 +86,23 @@
 
 ## 阶段 2：原生断言与探针验证
 
-- `PowerKeeperProbe --hold both` 在 pid 4401 下创建两项断言；`pmset -g assertions` 显示：
-  - `pid 4401(PowerKeeperProbe): PreventUserIdleSystemSleep named: "PowerKeeper: prevent idle system sleep"`
-  - `pid 4401(PowerKeeperProbe): PreventUserIdleDisplaySleep named: "PowerKeeper: keep display awake"`
-- `kill -9 4401` 后两项 PowerKeeper 断言立即消失，确认崩溃时由系统回收。
-- `PowerKeeperProbe --wake --seconds 5` 创建 `UserIsActive named: "PowerKeeper: wake display"`（id=35288）；正常释放后消失。
-- `PowerKeeperProbe --snapshot` 在显示器休眠/锁屏时正确报告 `displayAsleep: yes`、`screenLocked: yes`、idle、电量与两组 pmset 值，并与 `pmset`/`ioreg` 对照一致。
-- 自测程序 `PowerKeeperSelfTest`：47 项检查全部通过（解析、锁屏/合盖解析、电池守卫边界与阈值钳制）。
+- `MacKeeperProbe --hold both` 在 pid 4401 下创建两项断言；`pmset -g assertions` 显示：
+  - `pid 4401(MacKeeperProbe): PreventUserIdleSystemSleep named: "MacKeeper: prevent idle system sleep"`
+  - `pid 4401(MacKeeperProbe): PreventUserIdleDisplaySleep named: "MacKeeper: keep display awake"`
+- `kill -9 4401` 后两项 MacKeeper 断言立即消失，确认崩溃时由系统回收。
+- `MacKeeperProbe --wake --seconds 5` 创建 `UserIsActive named: "MacKeeper: wake display"`（id=35288）；正常释放后消失。
+- `MacKeeperProbe --snapshot` 在显示器休眠/锁屏时正确报告 `displayAsleep: yes`、`screenLocked: yes`、idle、电量与两组 pmset 值，并与 `pmset`/`ioreg` 对照一致。
+- 自测程序 `MacKeeperSelfTest`：47 项检查全部通过（解析、锁屏/合盖解析、电池守卫边界与阈值钳制）。
 
 ## 阶段 3：统一控制器与调试界面
 
 - Debug `.app` 的 AppKit 诊断窗口自动打开；cua-driver 读取 AX 树确认展示：工具状态/断言 ID、电源与电量、显示器/空闲/合盖/锁屏、当前生效与电池/插电两组 pmset 值、系统断言计数与持有者、休眠计数、日志、原始命令输出。
-- 点击诊断窗口“保持清醒”：状态变为“保持清醒中”，出现两项断言 ID=35259/35260；外部 `pmset -g assertions` 确认由 `pid 4797(PowerKeeperApp)` 持有两项 PowerKeeper 断言。
-- 点击“模拟电量跨阈值（调试）”：阈值设为当前 91%，状态变为“电量过低，已自动关闭”，两项断言立即消失；日志记录模拟与自动停用两条。之后定时刷新恢复系统断言列表（不再含 PowerKeeper）。
+- 点击诊断窗口“保持清醒”：状态变为“保持清醒中”，出现两项断言 ID=35259/35260；外部 `pmset -g assertions` 确认由 `pid 4797(MacKeeperApp)` 持有两项 MacKeeper 断言。
+- 点击“模拟电量跨阈值（调试）”：阈值设为当前 91%，状态变为“电量过低，已自动关闭”，两项断言立即消失；日志记录模拟与自动停用两条。之后定时刷新恢复系统断言列表（不再含 MacKeeper）。
 - 电池守卫的 AC、充电、阈值、未知电量边界由 47 项自测覆盖；真实电量耗尽未等待测试。
 
 ## 阶段 4：发布版
 
-- `Scripts/build_app.sh release` 生成 `dist/PowerKeeper.app`（LSUIElement=true，ad-hoc 签名）。字节搜索确认发布二进制不含“调试摘要/打开诊断窗口/模拟电量跨阈值/原始输出：pmset/PowerKeeper 诊断”等调试界面字符串；Debug 二进制含这些字符串。
-- 启动 Release 进程 pid 6052，无窗口、无 Dock 图标、激活前无 PowerKeeper 断言。
+- `Scripts/build_app.sh release` 生成 `dist/MacKeeper.app`（LSUIElement=true，ad-hoc 签名）。字节搜索确认发布二进制不含“调试摘要/打开诊断窗口/模拟电量跨阈值/原始输出：pmset/MacKeeper 诊断”等调试界面字符串；Debug 二进制含这些字符串。
+- 启动 Release 进程 pid 6052，无窗口、无 Dock 图标、激活前无 MacKeeper 断言。
 - 限制：cua-driver 在本会话没有前台输入权限，无法点击菜单栏气泡完成发布版的自动点击测试；发布版界面仅保留状态、电量、一个主按钮、合盖提示与退出链接，交互逻辑与已实测的控制器相同。菜单栏点击需用户手动确认。

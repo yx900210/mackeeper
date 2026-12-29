@@ -31,7 +31,7 @@ sample() {
   fi
   display_count=$(count_assertion PreventUserIdleDisplaySleep)
   system_count=$(count_assertion PreventUserIdleSystemSleep)
-  pk_count=$(pmset -g assertions | grep -c 'PowerKeeper:' || true)
+  pk_count=$(pmset -g assertions | grep -c 'MacKeeper:' || true)
   sleep_stats=$(pmset -g stats | tr '\n' ';')
   if pgrep -x ScreenSaverEngine >/dev/null; then
     screensaver="running"

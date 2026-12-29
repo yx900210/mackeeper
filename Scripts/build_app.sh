@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build PowerKeeper as a menu-bar-only .app bundle.
+# Build MacKeeper as a menu-bar-only .app bundle.
 # Usage: Scripts/build_app.sh debug|release
 set -euo pipefail
 
@@ -14,27 +14,27 @@ cd "$root"
 
 swift build -c "$config"
 bin_dir="$(swift build -c "$config" --show-bin-path)"
-executable="$bin_dir/PowerKeeperApp"
+executable="$bin_dir/MacKeeperApp"
 if [[ ! -x "$executable" ]]; then
   echo "Missing executable: $executable" >&2
   exit 1
 fi
 
 if [[ "$config" == "debug" ]]; then
-  app_name="PowerKeeper Debug.app"
-  bundle_id="com.yx.PowerKeeper.debug"
-  display_name="PowerKeeper Debug"
+  app_name="MacKeeper Debug.app"
+  bundle_id="com.yx.mackeeper.debug"
+  display_name="MacKeeper Debug"
 else
-  app_name="PowerKeeper.app"
-  bundle_id="com.yx.PowerKeeper"
-  display_name="PowerKeeper"
+  app_name="MacKeeper.app"
+  bundle_id="com.yx.mackeeper"
+  display_name="MacKeeper"
 fi
 
 dist="$root/dist"
 app="$dist/$app_name"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
-cp "$executable" "$app/Contents/MacOS/PowerKeeperApp"
+cp "$executable" "$app/Contents/MacOS/MacKeeperApp"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -42,7 +42,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-  <key>CFBundleExecutable</key><string>PowerKeeperApp</string>
+  <key>CFBundleExecutable</key><string>MacKeeperApp</string>
   <key>CFBundleIdentifier</key><string>$bundle_id</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>$display_name</string>

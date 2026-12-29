@@ -1,9 +1,9 @@
 import SwiftUI
 import AppKit
-import PowerKeeperCore
+import MacKeeperCore
 
-final class PowerKeeperRuntime {
-    static let shared = PowerKeeperRuntime()
+final class MacKeeperRuntime {
+    static let shared = MacKeeperRuntime()
     let controller = KeepAwakeController()
     private init() {}
 }
@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panelPreviewWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if ProcessInfo.processInfo.environment["POWERKEEPER_PANEL_PREVIEW"] == "1" {
+        if ProcessInfo.processInfo.environment["MACKEEPER_PANEL_PREVIEW"] == "1" {
             showPanelPreviewWindow()
         } else {
             showDiagnosticsWindow()
@@ -27,7 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let controller = PowerKeeperRuntime.shared.controller
+        let controller = MacKeeperRuntime.shared.controller
         let hosting = NSHostingView(rootView: MenuBarView(controller: controller))
         let size = hosting.fittingSize
         let window = NSWindow(
@@ -52,14 +52,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        let controller = PowerKeeperRuntime.shared.controller
+        let controller = MacKeeperRuntime.shared.controller
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 820, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "PowerKeeper 诊断"
+        window.title = "MacKeeper 诊断"
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: DiagnosticsView(controller: controller))
         window.center()
@@ -70,14 +70,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationWillTerminate(_ notification: Notification) {
-        PowerKeeperRuntime.shared.controller.stopForQuit()
+        MacKeeperRuntime.shared.controller.stopForQuit()
     }
 }
 
 @main
-struct PowerKeeperApp: App {
+struct MacKeeperApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var controller = PowerKeeperRuntime.shared.controller
+    @StateObject private var controller = MacKeeperRuntime.shared.controller
 
     var body: some Scene {
         MenuBarExtra {
@@ -95,8 +95,8 @@ struct MenuBarIcon: View {
     var body: some View {
         Image(nsImage: controller.isActive ? StatusIconImage.active : StatusIconImage.inactive)
             .renderingMode(.original)
-            .accessibilityLabel(controller.isActive ? "PowerKeeper：已激活" : "PowerKeeper：未激活")
-            .help(controller.isActive ? "PowerKeeper：已激活" : "PowerKeeper：未激活")
+            .accessibilityLabel(controller.isActive ? "MacKeeper：已激活" : "MacKeeper：未激活")
+            .help(controller.isActive ? "MacKeeper：已激活" : "MacKeeper：未激活")
     }
 }
 

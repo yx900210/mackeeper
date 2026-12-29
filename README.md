@@ -1,10 +1,27 @@
-# PowerKeeper
+# MacKeeper
 
 macOS 菜单栏小工具：一键让 Mac 在 AI 任务运行期间保持清醒，避免因空闲熄屏或空闲休眠而中断任务。
 
+GitHub 仓库：[yx900210/mackeeper](https://github.com/yx900210/mackeeper)
+
+## 项目意义
+
+MacKeeper 要解决的是一个很具体的问题：在 MacBook Air M4 上长时间运行 AI 任务时，操作者通常不会持续使用键盘和鼠标，macOS 的电池模式默认在空闲 2 分钟后熄灭显示器并触发锁屏，随后系统空闲休眠，正在执行的 AI 会话、自动化操作和交互界面就被打断。
+
+Claude Code 等工具自身虽然提供“工作时保持系统清醒”的断言，但它只阻止系统空闲休眠，不阻止显示器熄灭，也不阻止锁屏；实测中系统仍然醒着，屏幕却会在 2 分钟后熄灭并锁住。另一方面，直接修改 `pmset` 休眠/熄屏定时器需要管理员权限、会持久改变电源配置、耗电且可能影响电池健康，崩溃后也可能留下难以发现的系统改动。
+
+MacKeeper 的意义在于用最小、可逆、无需管理员权限的方式补上缺失的这一层：
+
+- 激活期间在自身进程内持有两项 IOKit 电源断言：阻止显示器因空闲熄灭，并显式声明系统不应空闲休眠；显示器被保持时系统也不能进入空闲休眠。
+- 断言只随进程存活，停用、退出或崩溃即由系统回收，不改写 pmset 配置、不修改锁屏与屏保安全策略、不要求 sudo，也没有持久副作用。
+- 电池供电降到阈值时自动停用，避免为了保持清醒耗尽电池；激活时若显示器已熄灭，会调用 `DeclareUserActivity` 点亮它，但不会绕过锁屏密码。
+- 它不替代系统安全机制，也不承诺阻止合盖、Apple 菜单强制休眠或低电量强制休眠；它解决的是“空闲熄屏/空闲休眠导致 AI 任务中断”这一核心痛点。
+
+设计目标是让用户一键激活后可以离开电脑，屏幕持续亮着、系统不因空闲休眠，从而让 AI 任务与自动化流程稳定运行；同时保持界面简洁、系统配置零残留。
+
 ## 它做什么
 
-激活时，PowerKeeper 在自身进程内持有两项 IOKit 电源断言：
+激活时，MacKeeper 在自身进程内持有两项 IOKit 电源断言：
 
 - `PreventUserIdleDisplaySleep`：显示器不因空闲熄灭；按 Apple SDK 文档，显示器被保持时系统也不能进入空闲休眠。
 - `PreventUserIdleSystemSleep`：显式声明系统不应因空闲休眠。
@@ -14,7 +31,7 @@ macOS 菜单栏小工具：一键让 Mac 在 AI 任务运行期间保持清醒�
 ## 界面
 
 - 发布版：菜单栏闪电图标激活时为绿色、未激活时为灰色；气泡是柔和半透明磨砂玻璃面板（24pt 大圆角、轻微阴影、白底浅色配色），整体分为上下两栏：上栏左侧是可点击的状态胶囊（“未激活/已激活”，点击切换），右侧依次是电池图标+电量百分比和关机图标退出按钮；下栏集中展示“设备、系统、电源、状态”四项信息，其中“状态”显示激活状态与时长（如“已激活 · 0:12”）。充电时电池图标为带闪电的绿色描边，放电时为液位填充描边。面板宽度 300，字体为系统默认层级：内容 13pt、字段标签 12pt，SF Pro 字体，无解释性文案。面板使用主线程常驻定时器每秒读取原生电源状态并刷新激活计时，插拔电源后电池图标与供电文案会自动更新。
-- 调试版（`swift build` 默认 Debug）：额外提供“诊断”窗口，实时展示电源、显示器/空闲/合盖/锁屏状态、电池与插电两组 pmset 定时器、系统断言计数与持有者、休眠计数、原始命令输出和操作日志。pmset 值仅用于对照与诊断，工具从不写入。
+- 调试版（`swift build` 默认 Debug）：仅供本地开发调试使用，额外提供“诊断”窗口，实时展示电源、显示器/空闲/合盖/锁屏状态、电池与插电两组 pmset 定时器、系统断言计数与持有者、休眠计数、原始命令输出和操作日志。Debug 版本不作为发布物发送，GitHub 仓库只包含 Release 源码与发布用构建脚本，不提交或发布 Debug 构建产物。
 
 ## 电池策略
 
@@ -31,12 +48,12 @@ macOS 菜单栏小工具：一键让 Mac 在 AI 任务运行期间保持清醒�
 ## 构建与运行
 
 ```bash
-swift run PowerKeeperSelfTest
-swift run PowerKeeperProbe --snapshot
-Scripts/build_app.sh debug
-open "dist/PowerKeeper Debug.app"
+swift run MacKeeperSelfTest
+swift run MacKeeperProbe --snapshot
 Scripts/build_app.sh release
-open dist/PowerKeeper.app
+open dist/MacKeeper.app
+# Debug 版仅供本地调试，不发布：
+# Scripts/build_app.sh debug
 ```
 
-退出 App 即释放断言，没有系统残留；卸载只需删除 `dist/PowerKeeper.app`。
+退出 App 即释放断言，没有系统残留；卸载只需删除 `dist/MacKeeper.app`。

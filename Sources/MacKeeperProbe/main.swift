@@ -1,5 +1,5 @@
 import Foundation
-import PowerKeeperCore
+import MacKeeperCore
 
 func isoTime(_ date: Date) -> String {
     let formatter = ISO8601DateFormatter()
@@ -13,7 +13,7 @@ func yesNo(_ value: Bool?) -> String {
 }
 
 func printSnapshot(_ snapshot: SystemSnapshot, controller: AssertionController) {
-    print("=== PowerKeeper snapshot @ \(isoTime(snapshot.timestamp)) ===")
+    print("=== MacKeeper snapshot @ \(isoTime(snapshot.timestamp)) ===")
     print("--- Tool assertions ---")
     if controller.heldAssertions.isEmpty {
         print("held: none")
@@ -37,7 +37,7 @@ func printSnapshot(_ snapshot: SystemSnapshot, controller: AssertionController) 
     print("lidClosed: \(yesNo(snapshot.lid.closed))")
     print("clamshellCausesSleep: \(yesNo(snapshot.lid.causesSleep))")
     print("screenLocked: \(yesNo(snapshot.screen.locked))")
-    print("lockPolicy: managed in System Settings > Lock Screen; PowerKeeper does not read or change it")
+    print("lockPolicy: managed in System Settings > Lock Screen; MacKeeper does not read or change it")
 
     print("--- Live pmset settings ---")
     for key in snapshot.liveSettings.keys.sorted() {
@@ -96,7 +96,7 @@ func printSnapshot(_ snapshot: SystemSnapshot, controller: AssertionController) 
 }
 
 func compactLine(elapsed: TimeInterval, snapshot: SystemSnapshot, controller: AssertionController) -> String {
-    let pkOwners = snapshot.assertions.owners(matching: "PowerKeeper").map { "\($0.type)/\($0.name)" }.joined(separator: ",")
+    let pkOwners = snapshot.assertions.owners(matching: "MacKeeper").map { "\($0.type)/\($0.name)" }.joined(separator: ",")
     return "t=\(Int(elapsed))s idle=\(String(format: "%.1f", snapshot.idleSeconds))s display=\(snapshot.displayAsleep ? "asleep" : "awake") lock=\(yesNo(snapshot.screen.locked)) displayAssert=\(snapshot.assertions.count("PreventUserIdleDisplaySleep")) systemAssert=\(snapshot.assertions.count("PreventUserIdleSystemSleep")) pkOwners=[\(pkOwners)] sleep=\(snapshot.sleepStats.sleepCount.map(String.init) ?? "?") battery=\(snapshot.power.percent.map { "\($0)%" } ?? "?")/\(snapshot.power.sourceKind.rawValue)"
 }
 
@@ -136,7 +136,7 @@ if snapshotOnly {
 }
 
 if holdMode == nil && !wake {
-    print("Usage: PowerKeeperProbe --snapshot | [--hold display|idle|both] [--wake] [--seconds N] [--interval N]")
+    print("Usage: MacKeeperProbe --snapshot | [--hold display|idle|both] [--wake] [--seconds N] [--interval N]")
     exit(1)
 }
 

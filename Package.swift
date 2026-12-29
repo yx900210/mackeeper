@@ -2,35 +2,35 @@
 import PackageDescription
 
 let package = Package(
-    name: "PowerKeeper",
+    name: "MacKeeper",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "PowerKeeperCore", targets: ["PowerKeeperCore"]),
-        .executable(name: "PowerKeeperApp", targets: ["PowerKeeperApp"]),
-        .executable(name: "PowerKeeperProbe", targets: ["PowerKeeperProbe"])
+        .library(name: "MacKeeperCore", targets: ["MacKeeperCore"]),
+        .executable(name: "MacKeeperApp", targets: ["MacKeeperApp"]),
+        .executable(name: "MacKeeperProbe", targets: ["MacKeeperProbe"])
     ],
     targets: [
         .target(
-            name: "PowerKeeperCore",
-            path: "Sources/PowerKeeperCore",
+            name: "MacKeeperCore",
+            path: "Sources/MacKeeperCore",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
-            name: "PowerKeeperApp",
-            dependencies: ["PowerKeeperCore"],
-            path: "Sources/PowerKeeperApp",
+            name: "MacKeeperApp",
+            dependencies: ["MacKeeperCore"],
+            path: "Sources/MacKeeperApp",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
-            name: "PowerKeeperProbe",
-            dependencies: ["PowerKeeperCore"],
-            path: "Sources/PowerKeeperProbe",
+            name: "MacKeeperProbe",
+            dependencies: ["MacKeeperCore"],
+            path: "Sources/MacKeeperProbe",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(
-            name: "PowerKeeperSelfTest",
-            dependencies: ["PowerKeeperCore"],
-            path: "Tests/PowerKeeperSelfTest",
+            name: "MacKeeperSelfTest",
+            dependencies: ["MacKeeperCore"],
+            path: "Tests/MacKeeperSelfTest",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

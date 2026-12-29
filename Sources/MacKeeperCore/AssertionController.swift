@@ -32,9 +32,9 @@ public struct AssertionFailure: Error, Equatable, Sendable {
 }
 
 public enum AssertionNames {
-    public static let display = "PowerKeeper: keep display awake"
-    public static let systemIdle = "PowerKeeper: prevent idle system sleep"
-    public static let userActivity = "PowerKeeper: wake display"
+    public static let display = "MacKeeper: keep display awake"
+    public static let systemIdle = "MacKeeper: prevent idle system sleep"
+    public static let userActivity = "MacKeeper: wake display"
 }
 
 /// Owns process-scoped IOKit power assertions.
