@@ -1,0 +1,108 @@
+# 逐项实测记录
+
+测试环境：macOS 27.3.1（26C91），Apple M4，电池供电、合盖打开。电池定时器 `displaysleep 2`、`sleep 1`；插电 `displaysleep 10`。全程不写 pmset、不调用 sudo。
+
+观察方法：`Scripts/observe_caffeinate.sh` 每 15 秒采样一次 `HIDIdleTime`、`CGDisplayIsAsleep`、`CGSSessionScreenIsLocked`、`pmset -g assertions` 计数与休眠计数。`CGDisplayIsAsleep` 由 `Scripts/display_asleep.swift` 通过 CoreGraphics 查询。
+
+环境说明：Claude 进程持续持有 `NoIdleSleepAssertion`，powerd 持有显示器亮着时的系统空闲断言；WeChat 播放媒体时还会持有 `NoDisplaySleepAssertion`。因此系统空闲休眠对照受环境断言干扰，显示器状态与断言持有者才是单项测试的主要判据。只在环境空闲（输入空闲增长、无第三方显示器断言）时采信显示器休眠结果。
+
+## 测试 1：仅显示器断言（caffeinate -d）
+
+命令：`caffeinate -d -t 240`，开始于 19:18:21，电池供电。采样日志 `/tmp/pk-test-d.log`。
+
+关键采样：
+
+- t=0s，idle=90s，显示器 awake，unlocked，`PreventUserIdleDisplaySleep=1`，持有者 `2684(caffeinate)`。
+- t=30s，idle=120s（到达熄屏定时器），显示器仍 awake、unlocked。
+- t=121s–197s，idle=211s–286s，显示器全程 awake、unlocked；`PreventUserIdleDisplaySleep=1`；Sleep Count 保持 1、Dark Wake 0、User Wake 1。
+- t=212s 用户输入使 idle 归零，之后显示器仍 awake；t=240s 断言按超时释放，计数回到 0。
+
+结论：**通过**。显示器断言单独即可阻止空闲熄屏，超过 2 分钟熄屏定时器后不锁屏、不增加休眠计数。断言释放后没有残留。注意 t=212s 的用户输入使后续样本不适合作为“无断言对照”，对照测试需另找空闲窗口。
+
+## 测试 2：仅系统空闲断言（caffeinate -i）
+
+命令：`caffeinate -i -t 180`，开始于 19:25:50，电池供电。采样日志 `/tmp/pk-test-i.log`。
+
+关键采样：
+
+- t=0–61s：idle 51–112s，显示器 awake、unlocked，`PreventUserIdleDisplaySleep=0`，`PreventUserIdleSystemSleep=1`。
+- t=76s：idle=127s（超过 2 分钟熄屏定时器），显示器 awake、unlocked。
+- t=91s：idle=142s，显示器 **asleep**、屏幕 **locked**，显示器断言计数仍为 0；系统断言计数为 1，持有者为 caffeinate。
+- t=91–197s：显示器保持 asleep、屏幕保持 locked；Sleep Count 仍为 1、Dark Wake 0、User Wake 1，系统未空闲休眠。
+- t=180s 后 caffeinate 退出，断言释放；显示器/锁屏状态不变，直到用户唤醒并解锁。
+
+结论：**通过**。仅系统空闲断言只能保证系统不睡，不能阻止显示器熄灭，因而不能阻止锁屏；必须同时持有显示器断言。
+
+## 测试 3：无断言对照
+
+未能在完全无环境断言的情况下单独完成。原因：
+
+- Claude 进程持续持有 `NoIdleSleepAssertion`，使“系统空闲休眠”对照无法独立观察。
+- 使用 cua-driver 检查系统设置后，cua-driver 自身持有 `PreventUserIdleDisplaySleep`，使“显示器无断言熄灭”的对照同样无法独立观察。
+
+可用的等效证据：测试 2 中显示器断言计数为 0 时，显示器在 idle=142s 时熄灭并锁屏；这与对照测试对显示器行为的预期一致。系统空闲休眠的对照只能由官方文档（`pmset`/`IOPMLib.h`）说明，未声称实测。如实记录为未独立验证，而非伪造通过。
+
+## 测试 4：用户活跃/唤醒（caffeinate -u）
+
+前置状态：测试 2 结束时显示器 asleep、屏幕 locked、idle=256s。
+
+命令：`caffeinate -u -t 30`，开始于 19:29:15。采样日志 `/tmp/pk-test-u.log`。
+
+关键采样：
+
+- t=0s：idle=256s，显示器已变为 **awake**（`-u` 点亮了显示器），但屏幕仍是 **locked**；显示器断言计数 0、系统断言计数 1。
+- t=16s：idle=0s、屏幕 unlocked；用户在此期间输入密码解锁。
+- t=30–46s：显示器保持 awake、屏幕 unlocked；断言按超时释放，无残留。
+
+结论：**通过**。用户活跃断言能点亮已熄灭的显示器，但不能绕过锁屏密码；解锁必须由用户完成。成品在激活时若显示器已熄灭，先调用 `DeclareUserActivity` 点亮它。
+
+## 测试 5：屏保与锁屏交互
+
+在“系统设置 > 锁屏”读到当前策略：
+
+- 电池不活跃关闭显示器：2 分钟；电源适配器：10 分钟。
+- 屏幕保护程序启动或显示器关闭后需要密码：5 分钟后。
+
+在“系统设置 > 墙纸 > 屏幕保护程序…”读到并临时修改：
+
+- 原始值：启动屏幕保护程序 20 分钟后；界面警告“显示器将在屏幕保护程序启动前进入睡眠状态”。
+- 临时改为 1 分钟后，关闭设置页；此时 cua-driver 持有 `PreventUserIdleDisplaySleep`（与 `caffeinate -d`/PowerKeeper 同一断言类型）。
+- idle 达到 242 秒（远超 1 分钟屏保阈值）时：显示器 awake，`CGSSessionScreenIsLocked` 键不存在（未锁屏），无 `ScreenSaverEngine` 进程，屏幕截图显示正常应用窗口而非屏保。
+- 随后把屏保恢复为 20 分钟并确认设置页显示“20分钟后”。
+
+结论：**通过（在本机设置下）**。显示器断言阻止了熄屏；在显示器被保持时，屏保没有启动/触发锁屏，因此无需周期性 `DeclareUserActivity` 后备机制。测试期间另有 cua-driver 的同类断言，无法完全隔离单一 `caffeinate -d`，但断言类型完全相同；如实记录该干扰。
+
+## 测试 6：插电系统断言（caffeinate -s）
+
+未执行：本机测试期间未连接电源适配器（`pmset -g adapter` 始终为 “No adapter attached.”）。SDK 头文件已明确 `PreventSystemSleep` 自 10.9 起废弃且不受支持，成品不使用该断言，故不影响成品设计。如实记录为未实测。
+
+## 测试 7：合盖
+
+未做物理合盖实测（需要人工合盖，自动化环境未执行）。官方 SDK 头文件明确：即使持有 `PreventUserIdleDisplaySleep` / `PreventUserIdleSystemSleep`，系统仍可能因 lid close 休眠；`man pmset` 的 clamshell 语义亦要求插电与外接显示。成品只在界面提示“合盖仍会休眠”，不宣称阻止合盖。如实记录为未实测。
+
+## 测试 8：强制休眠
+
+未执行 Apple 菜单“睡眠”或低电量耗尽测试，以免中断会话或耗尽电池。官方头文件明确断言无法阻止 Apple 菜单、低电量或其他强制休眠；成品不承诺覆盖，电池守卫在 15% 提前自动停用以避免低电量强制休眠。如实记录为未实测。
+
+## 阶段 2：原生断言与探针验证
+
+- `PowerKeeperProbe --hold both` 在 pid 4401 下创建两项断言；`pmset -g assertions` 显示：
+  - `pid 4401(PowerKeeperProbe): PreventUserIdleSystemSleep named: "PowerKeeper: prevent idle system sleep"`
+  - `pid 4401(PowerKeeperProbe): PreventUserIdleDisplaySleep named: "PowerKeeper: keep display awake"`
+- `kill -9 4401` 后两项 PowerKeeper 断言立即消失，确认崩溃时由系统回收。
+- `PowerKeeperProbe --wake --seconds 5` 创建 `UserIsActive named: "PowerKeeper: wake display"`（id=35288）；正常释放后消失。
+- `PowerKeeperProbe --snapshot` 在显示器休眠/锁屏时正确报告 `displayAsleep: yes`、`screenLocked: yes`、idle、电量与两组 pmset 值，并与 `pmset`/`ioreg` 对照一致。
+- 自测程序 `PowerKeeperSelfTest`：47 项检查全部通过（解析、锁屏/合盖解析、电池守卫边界与阈值钳制）。
+
+## 阶段 3：统一控制器与调试界面
+
+- Debug `.app` 的 AppKit 诊断窗口自动打开；cua-driver 读取 AX 树确认展示：工具状态/断言 ID、电源与电量、显示器/空闲/合盖/锁屏、当前生效与电池/插电两组 pmset 值、系统断言计数与持有者、休眠计数、日志、原始命令输出。
+- 点击诊断窗口“保持清醒”：状态变为“保持清醒中”，出现两项断言 ID=35259/35260；外部 `pmset -g assertions` 确认由 `pid 4797(PowerKeeperApp)` 持有两项 PowerKeeper 断言。
+- 点击“模拟电量跨阈值（调试）”：阈值设为当前 91%，状态变为“电量过低，已自动关闭”，两项断言立即消失；日志记录模拟与自动停用两条。之后定时刷新恢复系统断言列表（不再含 PowerKeeper）。
+- 电池守卫的 AC、充电、阈值、未知电量边界由 47 项自测覆盖；真实电量耗尽未等待测试。
+
+## 阶段 4：发布版
+
+- `Scripts/build_app.sh release` 生成 `dist/PowerKeeper.app`（LSUIElement=true，ad-hoc 签名）。字节搜索确认发布二进制不含“调试摘要/打开诊断窗口/模拟电量跨阈值/原始输出：pmset/PowerKeeper 诊断”等调试界面字符串；Debug 二进制含这些字符串。
+- 启动 Release 进程 pid 6052，无窗口、无 Dock 图标、激活前无 PowerKeeper 断言。
+- 限制：cua-driver 在本会话没有前台输入权限，无法点击菜单栏气泡完成发布版的自动点击测试；发布版界面仅保留状态、电量、一个主按钮、合盖提示与退出链接，交互逻辑与已实测的控制器相同。菜单栏点击需用户手动确认。

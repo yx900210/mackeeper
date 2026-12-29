@@ -1,0 +1,12 @@
+# SwiftPM build output
+.build/
+.swiftpm/
+
+# Built app bundles
+dist/
+
+# macOS metadata
+.DS_Store
+
+# Local logs
+*.log

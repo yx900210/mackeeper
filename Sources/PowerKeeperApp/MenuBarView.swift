@@ -1,0 +1,478 @@
+import SwiftUI
+import AppKit
+import Combine
+import Darwin
+import PowerKeeperCore
+
+enum PanelPalette {
+    static let primaryText = Color.black.opacity(0.86)
+    static let secondaryText = Color.black.opacity(0.46)
+    static let hairline = Color.black.opacity(0.08)
+    static let activeGreen = Color(red: 0.16, green: 0.72, blue: 0.36)
+    static let lowOrange = Color(red: 0.94, green: 0.56, blue: 0.10)
+}
+
+/// Runs a main-runloop timer in common modes so power source changes and the
+/// activation timer refresh even while the popover is open and tracking events.
+final class PanelRefreshModel: ObservableObject {
+    @Published private(set) var power: PowerInfo = SystemProbe.powerInfo()
+    @Published private(set) var now: Date = Date()
+    private var timer: Timer?
+
+    init() {
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.refreshNow()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    deinit {
+        timer?.invalidate()
+    }
+
+    func refreshNow() {
+        let updatedPower = SystemProbe.powerInfo()
+        if updatedPower != power {
+            power = updatedPower
+        }
+        now = Date()
+    }
+}
+
+struct MenuBarView: View {
+    @ObservedObject var controller: KeepAwakeController
+    @StateObject private var refreshModel = PanelRefreshModel()
+    private let popoverWidth: CGFloat = 300
+
+    private var isPanelPreview: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["POWERKEEPER_PANEL_PREVIEW"] == "1"
+        #else
+        return false
+        #endif
+    }
+
+    private var statusColor: Color {
+        switch controller.status {
+        case .active:
+            return PanelPalette.activeGreen
+        case .inactive:
+            return Color.black.opacity(0.34)
+        case .refusedLowBattery, .autoStoppedLowBattery:
+            return PanelPalette.lowOrange
+        }
+    }
+
+    private var statusSummary: String {
+        if controller.isActive, let startedAt = controller.startedAt {
+            let duration = refreshModel.now.timeIntervalSince(startedAt)
+            return "\(controller.statusTitle) · \(formatPanelDuration(duration))"
+        }
+        return controller.statusTitle
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                StatusToggleButton(
+                    title: controller.statusTitle,
+                    isActive: controller.isActive,
+                    color: statusColor
+                ) {
+                    controller.toggle()
+                }
+                Spacer(minLength: 6)
+                BatteryTopBadge(power: refreshModel.power)
+                ExitIconButton()
+            }
+
+            Rectangle()
+                .fill(PanelPalette.hairline)
+                .frame(height: 1)
+                .padding(.vertical, 9)
+
+            VStack(alignment: .leading, spacing: 5) {
+                PanelInfoRow(label: "设备", value: deviceInfoLine())
+                PanelInfoRow(label: "系统", value: systemInfoLine())
+                PanelInfoRow(label: "电源", value: powerSourceText(refreshModel.power))
+                PanelInfoRow(label: "状态", value: statusSummary)
+            }
+
+            #if DEBUG
+            if !isPanelPreview {
+                Rectangle()
+                    .fill(PanelPalette.hairline)
+                    .frame(height: 1)
+                    .padding(.vertical, 12)
+                DebugPopoverDetails(controller: controller)
+                HStack {
+                    Button("打开诊断窗口") {
+                        (NSApplication.shared.delegate as? AppDelegate)?.showDiagnosticsWindow()
+                    }
+                    Spacer()
+                    Button("刷新") {
+                        controller.refreshDiagnostics()
+                    }
+                }
+                .controlSize(.small)
+            }
+            #endif
+        }
+        .padding(14)
+        .frame(width: popoverWidth)
+        .background(GlassPanelBackground())
+        .environment(\.colorScheme, .light)
+        .onAppear {
+            refreshModel.refreshNow()
+            #if DEBUG
+            if !isPanelPreview {
+                controller.refreshDiagnostics()
+            }
+            #endif
+        }
+    }
+}
+
+struct GlassPanelBackground: View {
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(.ultraThinMaterial)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color.white.opacity(0.42))
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.72), lineWidth: 1)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.black.opacity(0.04), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.12), radius: 14, x: 0, y: 6)
+    }
+}
+
+struct StatusToggleButton: View {
+    let title: String
+    let isActive: Bool
+    let color: Color
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                StatusIndicator(color: color, glowing: isActive)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(PanelPalette.primaryText)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(isActive ? color.opacity(hovering ? 0.22 : 0.14) : Color.black.opacity(hovering ? 0.08 : 0.05))
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(
+                        isActive ? color.opacity(hovering ? 0.42 : 0.28) : Color.black.opacity(hovering ? 0.14 : 0.08),
+                        lineWidth: 1
+                    )
+            )
+            .shadow(color: isActive ? color.opacity(hovering ? 0.22 : 0.10) : Color.clear, radius: hovering ? 6 : 3, x: 0, y: 2)
+            .animation(.easeOut(duration: 0.16), value: hovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(isActive ? "点击停用" : "点击激活")
+        .accessibilityLabel(isActive ? "已激活，点击停用" : "未激活，点击激活")
+    }
+}
+
+struct StatusIndicator: View {
+    let color: Color
+    let glowing: Bool
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(color.opacity(glowing ? 0.18 : 0.12))
+                .frame(width: 12, height: 12)
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
+        }
+        .shadow(color: color.opacity(glowing ? 0.30 : 0), radius: 2, x: 0, y: 0)
+    }
+}
+
+struct BatteryTopBadge: View {
+    let power: PowerInfo
+
+    var body: some View {
+        HStack(spacing: 5) {
+            LinearBatteryIcon(
+                percent: power.percent,
+                tint: batteryTint,
+                charging: power.isCharging == true
+            )
+            Text(percentText)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(PanelPalette.primaryText)
+                .monospacedDigit()
+        }
+    }
+
+    private var percentText: String {
+        power.percent.map { "\($0)%" } ?? "电量未知"
+    }
+
+    private var batteryTint: Color {
+        if power.isCharging == true {
+            return PanelPalette.activeGreen
+        }
+        if power.onBattery, let percent = power.percent, percent <= 15 {
+            return PanelPalette.lowOrange
+        }
+        return Color.black.opacity(0.72)
+    }
+}
+
+struct LinearBatteryIcon: View {
+    let percent: Int?
+    let tint: Color
+    let charging: Bool
+
+    var body: some View {
+        let clamped = max(0, min(100, percent ?? 0))
+        let fillWidth = CGFloat(clamped) / 100 * 14
+
+        HStack(spacing: 1.5) {
+            Group {
+                if charging {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                            .stroke(tint.opacity(0.92), lineWidth: 1.4)
+                        Image(systemName: "bolt.fill")
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundStyle(tint)
+                    }
+                } else {
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                            .stroke(tint.opacity(0.92), lineWidth: 1.4)
+                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                            .fill(tint.opacity(0.78))
+                            .frame(width: fillWidth, height: 6)
+                            .padding(.leading, 3)
+                    }
+                }
+            }
+            .frame(width: 22, height: 11)
+
+            RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                .fill(tint.opacity(0.92))
+                .frame(width: 2, height: 4.5)
+        }
+        .frame(width: 26, alignment: .leading)
+    }
+}
+
+struct ExitIconButton: View {
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            NSApplication.shared.terminate(nil)
+        } label: {
+            Image(systemName: "power")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.black.opacity(hovering ? 0.06 : 0)))
+                .overlay(Circle().stroke(Color.black.opacity(hovering ? 0.08 : 0), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .help("退出 PowerKeeper")
+        .accessibilityLabel("退出 PowerKeeper")
+    }
+}
+
+struct PanelInfoRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(PanelPalette.secondaryText)
+                .frame(width: 42, alignment: .leading)
+            Text(value)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(PanelPalette.primaryText)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+func powerSourceText(_ power: PowerInfo) -> String {
+    if power.onAC {
+        return power.isCharging == true ? "外接电源 · 充电中" : "外接电源"
+    }
+    if power.onBattery {
+        return power.isCharging == true ? "电池供电 · 充电中" : "电池供电 · 放电中"
+    }
+    return "电源状态未知"
+}
+
+func formatPanelDuration(_ seconds: TimeInterval) -> String {
+    let total = max(0, Int(seconds))
+    let hours = total / 3600
+    let minutes = (total % 3600) / 60
+    let secs = total % 60
+    if hours > 0 {
+        return String(format: "%d:%02d:%02d", hours, minutes, secs)
+    }
+    return String(format: "%d:%02d", minutes, secs)
+}
+
+func deviceInfoLine() -> String {
+    let chip = sysctlString("machdep.cpu.brand_string") ?? ""
+    let chipName = chip.replacingOccurrences(of: "Apple ", with: "")
+    let modelIdentifier = sysctlString("hw.model") ?? ""
+    let family = macModelFamily(modelIdentifier) ?? "Mac"
+    if chipName.isEmpty {
+        return family
+    }
+    return "\(family) \(chipName)"
+}
+
+private func macModelFamily(_ identifier: String) -> String? {
+    switch identifier {
+    case "MacBookAir10,1", "Mac14,2", "Mac14,15", "Mac15,12", "Mac15,13", "Mac16,12", "Mac16,13":
+        return "MacBook Air"
+    default:
+        return nil
+    }
+}
+
+func systemInfoLine() -> String {
+    let version = ProcessInfo.processInfo.operatingSystemVersion
+    let versionText = "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    switch version.majorVersion {
+    case 27:
+        return "Golden Gate \(versionText)"
+    case 26:
+        return "Tahoe \(versionText)"
+    default:
+        return "macOS \(versionText)"
+    }
+}
+
+private func sysctlString(_ name: String) -> String? {
+    var size = 0
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return nil }
+    var buffer = [CChar](repeating: 0, count: size)
+    guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return nil }
+    return String(cString: buffer)
+}
+
+#if DEBUG
+struct DebugPopoverDetails: View {
+    @ObservedObject var controller: KeepAwakeController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("调试摘要")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+
+            if controller.heldAssertions.isEmpty {
+                DebugRow("工具断言", "无")
+            } else {
+                ForEach(controller.heldAssertions, id: \.id) { assertion in
+                    DebugRow(assertion.kind.rawValue, "id=\(assertion.id) · \(assertion.name)")
+                }
+            }
+
+            DebugRow("阈值 / 上次检查", "\(controller.thresholdPercent)% · \(formatClock(controller.lastCheckAt))")
+            if let duration = controller.activeDuration {
+                DebugRow("激活时长", formatDuration(duration))
+            }
+            if let error = controller.lastError {
+                DebugRow("错误", error)
+            }
+
+            if let snapshot = controller.diagnosticsSnapshot {
+                DebugRow("显示器", snapshot.displayAsleep ? "已休眠" : "亮着")
+                DebugRow("空闲 / 锁屏", "\(String(format: "%.0f", snapshot.idleSeconds))s · \(snapshot.screen.locked == true ? "已锁定" : (snapshot.screen.locked == false ? "未锁定" : "未知"))")
+                DebugRow("合盖", snapshot.lid.closed == true ? "已合盖" : (snapshot.lid.closed == false ? "打开" : "未知"))
+                DebugRow("断言计数", "显示器 \(snapshot.assertions.count("PreventUserIdleDisplaySleep")) · 系统 \(snapshot.assertions.count("PreventUserIdleSystemSleep"))")
+                if let batteryDisplay = snapshot.customSettings.intValue("displaysleep", in: .battery),
+                   let acDisplay = snapshot.customSettings.intValue("displaysleep", in: .ac) {
+                    DebugRow("pmset 熄屏", "电池 \(batteryDisplay) 分 · 插电 \(acDisplay) 分")
+                }
+                DebugRow("休眠计数", "Sleep \(snapshot.sleepStats.sleepCount.map(String.init) ?? "?") · Dark Wake \(snapshot.sleepStats.darkWakeCount.map(String.init) ?? "?")")
+            } else {
+                DebugRow("系统快照", "尚未刷新")
+            }
+        }
+    }
+}
+
+struct DebugRow: View {
+    let key: String
+    let value: String
+
+    init(_ key: String, _ value: String) {
+        self.key = key
+        self.value = value
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(key)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(width: 110, alignment: .leading)
+            Text(value)
+                .font(.caption)
+                .monospacedDigit()
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+func formatClock(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "HH:mm:ss"
+    return formatter.string(from: date)
+}
+
+func formatDateTime(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    return formatter.string(from: date)
+}
+
+func formatDuration(_ seconds: TimeInterval) -> String {
+    let total = Int(seconds)
+    let hours = total / 3600
+    let minutes = (total % 3600) / 60
+    let secs = total % 60
+    if hours > 0 {
+        return String(format: "%d:%02d:%02d", hours, minutes, secs)
+    }
+    return String(format: "%d:%02d", minutes, secs)
+}
+#endif
