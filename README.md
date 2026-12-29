@@ -45,6 +45,17 @@ MacKeeper 的意义在于用最小、可逆、无需管理员权限的方式补�
 - 屏幕已经锁定后，工具不能绕过密码解锁。
 - 锁屏密码策略与屏保由“系统设置 > 锁屏”管理，工具不修改；屏保若会在熄屏前触发锁屏，需按测试结论设置屏保时间或使用后备机制。
 
+## 自动构建 DMG
+
+GitHub Actions 工作流 `.github/workflows/release.yml` 只在 `workflow_dispatch` 或推送 `v*` 标签时运行：
+
+- 使用 `macos-15` Runner，运行 `MacKeeperSelfTest` 并执行 `Scripts/build_app.sh release`；
+- 用 `hdiutil` 把 `MacKeeper.app` 与 `/Applications` 软链接打包为 `MacKeeper.dmg`；
+- 上传为 Actions artifact；标签触发时自动附加到对应的 GitHub Release；
+- 只构建和发布 Release 版，不构建或发送 Debug 版。
+
+当前 App 为 ad-hoc 签名，下载后可能被 Gatekeeper 拦截；正式分发需要 Developer ID 签名与 notarization。
+
 ## 构建与运行
 
 ```bash
