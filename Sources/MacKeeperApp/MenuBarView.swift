@@ -529,6 +529,10 @@ func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
     let power = SystemProbe.powerInfo()
     let customResult = SystemProbe.runCommand("/usr/bin/pmset", ["-g", "custom"])
     let custom = PmsetParser.parseCustom(customResult.output)
+    let liveResult = SystemProbe.runCommand("/usr/bin/pmset", ["-g"])
+    let sleepDisabled: Any = liveResult.status == 0
+        ? SudoersSupport.sleepDisabled(inPmsetOutput: liveResult.output)
+        : NSNull()
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
@@ -541,7 +545,7 @@ func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
     }
 
     var payload: [String: Any] = [
-        "schema_version": 2,
+        "schema_version": 3,
         "app": "MacKeeper",
         "app_version": version,
         "generated_at": formatter.string(from: Date()),
@@ -569,7 +573,8 @@ func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
         ],
         "pmset": [
             "battery": compactPmsetSettings(custom.battery),
-            "ac": compactPmsetSettings(custom.ac)
+            "ac": compactPmsetSettings(custom.ac),
+            "sleep_disabled": sleepDisabled
         ],
         "display": [
             "asleep": SystemProbe.displayIsAsleep(),

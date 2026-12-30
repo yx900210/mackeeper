@@ -44,15 +44,15 @@ MacKeeper 的意义在于用最小、可逆、无需管理员权限的方式补�
 
 ## 电源诊断 JSON
 
-关机图标左侧的复制图标按钮（`doc.on.clipboard`）可一键采集当前电源相关参数，生成精简的格式化 JSON 写入剪贴板；点击后图标短暂变为绿色对勾表示已复制。为降低开销，采集只做原生 IOPS/CoreGraphics 读取和一次只读 `pmset -g custom`，不再读取 ioreg、完整断言列表与休眠统计；输出约 1.2–1.5 KB。
+关机图标左侧的复制图标按钮（`doc.on.clipboard`）可一键采集当前电源相关参数，生成精简的格式化 JSON 写入剪贴板；点击后图标短暂变为绿色对勾表示已复制。为降低开销，采集只做原生 IOPS/CoreGraphics 读取和两次只读 `pmset` 查询（`-g custom` 与 `-g`），不再读取 ioreg、完整断言列表与休眠统计；输出约 1.2–1.5 KB。`schema_version` 为 3。
 
 JSON 包含：
 
-- `schema_version`（2）、`app`、`app_version`、`generated_at`
+- `schema_version`（3）、`app`、`app_version`、`generated_at`
 - `device` 与 `system`（macOS 版本、Build、芯片）
 - `tool`：激活状态、阈值、当前持有的断言类型与名称
 - `power`：电源来源、电量、是否充电、AC/电池标志、预计耗尽/充满时间、电池存在
-- `pmset`：电池模式与插电模式的精简参数（`sleep`、`displaysleep`、`disksleep`、`powernap`、`standby`、`hibernatemode`、`lowpowermode`、`womp`、`ttyskeepawake`）
+- `pmset`：电池模式与插电模式的精简参数（`sleep`、`displaysleep`、`disksleep`、`powernap`、`standby`、`hibernatemode`、`lowpowermode`、`womp`、`ttyskeepawake`），以及 **`sleep_disabled`**：从只读 `pmset -g` 的 `SleepDisabled` 解析得到的系统级 `disablesleep` 当前生效值（true/false）
 - `display`：显示器是否休眠、空闲秒数（保留一位小数）
 - `pmset_error`：仅当只读 pmset 命令失败时出现
 
