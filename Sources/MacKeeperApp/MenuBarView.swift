@@ -99,15 +99,15 @@ struct MenuBarView: View {
     private var statusSummary: String {
         if controller.isActive, let startedAt = controller.startedAt {
             let duration = refreshModel.now.timeIntervalSince(startedAt)
-            let label = settingsModel.lidCloseAwake ? "合盖已激活" : controller.statusTitle
+            let label = settingsModel.lidCloseAwake ? "合盖模式" : "普通模式"
             return "\(label) · \(formatDuration(duration))"
         }
         return controller.statusTitle
     }
 
     private var statusPillTitle: String {
-        if controller.isActive, settingsModel.lidCloseAwake {
-            return "合盖已激活"
+        if controller.isActive {
+            return settingsModel.lidCloseAwake ? "合盖模式" : "普通模式"
         }
         switch controller.status {
         case .refusedLowBattery, .autoStoppedLowBattery:
@@ -286,7 +286,7 @@ struct StatusToggleButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(isActive ? "点击停用" : "点击激活")
-        .accessibilityLabel(isActive ? "已激活，点击停用" : "未激活，点击激活")
+        .accessibilityLabel(isActive ? "\(title)，点击停用" : "未激活，点击激活")
     }
 }
 

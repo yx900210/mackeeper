@@ -183,7 +183,7 @@ struct MenuBarIcon: View {
 
     private var label: String {
         if controller.isActive {
-            return settingsModel.lidCloseAwake ? "MacKeeper：合盖已激活" : "MacKeeper：已激活"
+            return settingsModel.lidCloseAwake ? "MacKeeper：合盖模式" : "MacKeeper：普通模式"
         }
         return "MacKeeper：未激活"
     }
