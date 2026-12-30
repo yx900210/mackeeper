@@ -122,9 +122,11 @@ struct MenuBarView: View {
                 }
                 Spacer(minLength: 4)
                 BatteryTopBadge(power: refreshModel.power)
-                SettingsIconButton()
-                CopyPowerInfoButton(controller: controller)
-                ExitIconButton()
+                HStack(spacing: 3) {
+                    SettingsIconButton()
+                    CopyPowerInfoButton(controller: controller)
+                    ExitIconButton()
+                }
             }
 
             Rectangle()
@@ -379,16 +381,11 @@ struct GitHubFooter: View {
             Button {
                 NSWorkspace.shared.open(projectURL)
             } label: {
-                HStack(spacing: 5) {
-                    Image(nsImage: githubMarkImage())
-                        .resizable()
-                        .interpolation(.high)
-                        .frame(width: 12, height: 12)
-                        .opacity(hovering ? 0.78 : 0.56)
-                    Text("yx900210/mackeeper")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
-                }
+                Image(nsImage: githubMarkImage())
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 14, height: 14)
+                    .opacity(hovering ? 0.82 : 0.58)
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }

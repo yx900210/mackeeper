@@ -20,16 +20,32 @@ final class MacKeeperRuntime {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        let hosting = NSHostingView(rootView: SettingsView(model: settingsModel))
+        let size = hosting.fittingSize
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 240),
-            styleMask: [.titled, .closable],
+            contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height),
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
         window.title = "MacKeeper 设置"
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
-        window.center()
+        window.backgroundColor = .clear
+        window.isOpaque = false
+        window.hasShadow = true
+        window.isMovableByWindowBackground = true
+        window.contentView = hosting
+        if let screen = NSScreen.main {
+            let visible = screen.visibleFrame
+            window.setFrameOrigin(
+                NSPoint(
+                    x: visible.maxX - size.width - 12,
+                    y: visible.maxY - size.height - 10
+                )
+            )
+        } else {
+            window.center()
+        }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow = window
