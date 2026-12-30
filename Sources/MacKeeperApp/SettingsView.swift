@@ -99,13 +99,13 @@ struct SettingsDrawer: View {
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
-                    Text("开机自启")
+                    Text("开机自启动")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     CompactSwitch(
                         isOn: model.launchAtLogin,
-                        label: "开机自启"
+                        label: "开机自启动"
                     ) { model.setLaunchAtLogin($0) }
                 }
 
