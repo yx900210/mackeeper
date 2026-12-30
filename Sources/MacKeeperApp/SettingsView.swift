@@ -8,6 +8,8 @@ final class SettingsModel: ObservableObject {
     @Published var activateOnLaunch: Bool
     @Published var launchAtLogin: Bool
     @Published var launchAtLoginMessage: String?
+    @Published var lidCloseAwake: Bool
+    @Published var lidCloseAwakeMessage: String?
 
     private let controller: KeepAwakeController
 
@@ -15,12 +17,19 @@ final class SettingsModel: ObservableObject {
         self.controller = controller
         self.thresholdPercent = controller.thresholdPercent
         self.activateOnLaunch = UserDefaults.standard.bool(forKey: MacKeeperPreferenceKeys.activateOnLaunch)
+        self.lidCloseAwake = UserDefaults.standard.bool(forKey: MacKeeperPreferenceKeys.keepAwakeWhenLidClosed)
 
         let status = SMAppService.mainApp.status
         self.launchAtLogin = status == .enabled
         if status == .requiresApproval {
             self.launchAtLoginMessage = "需要在“系统设置 > 登录项”中允许"
         }
+    }
+
+    func setLidCloseAwake(_ value: Bool) {
+        lidCloseAwakeMessage = nil
+        lidCloseAwake = value
+        UserDefaults.standard.set(value, forKey: MacKeeperPreferenceKeys.keepAwakeWhenLidClosed)
     }
 
     func setThresholdPercent(_ value: Int) {
@@ -116,6 +125,24 @@ struct SettingsDrawer: View {
                         isOn: model.activateOnLaunch,
                         label: "启动时默认激活"
                     ) { model.setActivateOnLaunch($0) }
+                }
+
+                HStack {
+                    Text("合盖不休眠")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText)
+                    Spacer()
+                    CompactSwitch(
+                        isOn: model.lidCloseAwake,
+                        label: "合盖不休眠"
+                    ) { model.setLidCloseAwake($0) }
+                }
+
+                if let message = model.lidCloseAwakeMessage {
+                    Text(message)
+                        .font(.system(size: 12))
+                        .foregroundStyle(PanelPalette.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

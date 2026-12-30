@@ -1,6 +1,6 @@
 # 逐项实测记录
 
-测试环境：macOS 27.3.1（26C91），Apple M4，电池供电、合盖打开。电池定时器 `displaysleep 2`、`sleep 1`；插电 `displaysleep 10`。全程不写 pmset、不调用 sudo。
+测试环境：macOS 27.3.1（26C91），Apple M4，电池供电、合盖打开。电池定时器 `displaysleep 2`、`sleep 1`；插电 `displaysleep 10`。测试 7b 涉及 pmset `disablesleep` 与一次性 sudoers 免密规则；其余测试不写 pmset、不调用 sudo。
 
 观察方法：`Scripts/observe_caffeinate.sh` 每 15 秒采样一次 `HIDIdleTime`、`CGDisplayIsAsleep`、`CGSSessionScreenIsLocked`、`pmset -g assertions` 计数与休眠计数。`CGDisplayIsAsleep` 由 `Scripts/display_asleep.swift` 通过 CoreGraphics 查询。
 
@@ -79,6 +79,26 @@
 ## 测试 7：合盖
 
 未做物理合盖实测（需要人工合盖，自动化环境未执行）。官方 SDK 头文件明确：即使持有 `PreventUserIdleDisplaySleep` / `PreventUserIdleSystemSleep`，系统仍可能因 lid close 休眠；`man pmset` 的 clamshell 语义亦要求插电与外接显示。成品只在界面提示“合盖仍会休眠”，不宣称阻止合盖。如实记录为未实测。
+
+## 测试 7b：系统级 disablesleep 1 的效果
+
+2026-12-30 实测 `pmset -a disablesleep 1`（管理员授权）：特权 `pmset -g` 显示 `SleepDisabled 1`。用户合盖约 15 秒后重新打开：
+
+- 合盖期间采样心跳连续、无空档；Sleep Count 保持 48 不变，User Wake 保持 16。
+- 合盖期间 `display=awake`、`lock=unlocked`，网络探测可达（GitHub API 返回 403 表示限流但连通；个别样本瞬时失败）。
+- 重新打开后状态一致；随后恢复 `-a disablesleep 0`，`SleepDisabled` 为 0。
+
+结论：系统级 `disablesleep 1` 能阻止合盖休眠，使后台进程、网络与显示器保持运行；比断言强，但属于持久系统设置，必须恢复 0。
+
+应用内实现验证（Release v1.1 基线上重新实现，采用参考项目的 sudoers 免密方案）：
+
+- 用户手动开启“合盖不休眠”并完成一次管理员授权：安装 `/etc/sudoers.d/mackeeper-clamshell`（权限 0440，仅允许当前 uid 执行 `/usr/bin/pmset -a disablesleep 1` 与 `-a disablesleep 0`）；`sudo -n /usr/bin/pmset -a disablesleep 1` 验证免密成功，`SleepDisabled 1`，恢复标记为 1。
+- 停用 MacKeeper：约 2 秒内 `SleepDisabled 0`、恢复标记 0、断言释放，无需再次输入密码。
+- 正常退出：进程退出后 `SleepDisabled 0`、恢复标记 0，无需再次输入密码。
+- 实测 macOS 27 会在合盖打开时约 10 秒内自动清除 `SleepDisabled`（应用没有任何 off 调用）；激活期间管理器的每 0.5 秒检测循环在发现 0 时通过 `sudo -n` 重新应用，14 秒时仍保持 `SleepDisabled 1`；停用后循环停止。
+- 再次启动（启动默认激活且偏好开启）：通过 `sudo -n` 免密启用，`SleepDisabled 1`、断言持有。
+- 强制 `kill -9` 模拟崩溃：`SleepDisabled` 保持 1、恢复标记保留；关闭启动自动激活后重启，启动恢复流程通过 `sudo -n` 自动恢复 `SleepDisabled 0` 并清除标记；随后恢复偏好并启动，再次免密启用 `SleepDisabled 1`。
+- 免密规则保留供后续使用，可用 `sudo rm -f /etc/sudoers.d/mackeeper-clamshell` 移除。
 
 ## 测试 8：强制休眠
 

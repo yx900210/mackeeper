@@ -23,6 +23,8 @@ public struct LogEntry: Identifiable, Equatable, Sendable {
 public enum MacKeeperPreferenceKeys {
     public static let thresholdPercent = "thresholdPercent"
     public static let activateOnLaunch = "activateOnLaunch"
+    public static let keepAwakeWhenLidClosed = "keepAwakeWhenLidClosed"
+    public static let sleepDisabledRecovery = "sleepDisabledRecovery"
 }
 
 /// Unified keep-awake state machine.

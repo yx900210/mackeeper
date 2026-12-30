@@ -1,16 +1,78 @@
 import SwiftUI
 import AppKit
+import Combine
 import MacKeeperCore
 
 final class MacKeeperRuntime {
     static let shared = MacKeeperRuntime()
     let controller: KeepAwakeController
     let settingsModel: SettingsModel
+    private let lidSleepManager = LidSleepManager()
+    private var cancellables = Set<AnyCancellable>()
+    private var recoveryCompleted = false
 
     private init() {
         let controller = KeepAwakeController()
+        let settingsModel = SettingsModel(controller: controller)
         self.controller = controller
-        self.settingsModel = SettingsModel(controller: controller)
+        self.settingsModel = settingsModel
+
+        controller.$status
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.syncLidSleep() }
+            }
+            .store(in: &cancellables)
+        settingsModel.$lidCloseAwake
+            .sink { [weak self] _ in
+                DispatchQueue.main.async { self?.syncLidSleep() }
+            }
+            .store(in: &cancellables)
+    }
+
+    func recoverLidSleep(_ completion: @escaping () -> Void) {
+        lidSleepManager.recover { ok in
+            DispatchQueue.main.async {
+                if !ok {
+                    self.settingsModel.lidCloseAwakeMessage = "未能恢复上次合盖休眠设置"
+                }
+                self.recoveryCompleted = true
+                self.syncLidSleep()
+                completion()
+            }
+        }
+    }
+
+    func stopForQuit() {
+        controller.stopForQuit()
+        lidSleepManager.restoreOnQuit()
+    }
+
+    private func syncLidSleep() {
+        guard recoveryCompleted else { return }
+        lidSleepManager.sync(
+            active: controller.isActive,
+            preferred: settingsModel.lidCloseAwake
+        ) { [weak self] outcome in
+            guard let self else { return }
+            switch outcome {
+            case .on:
+                self.settingsModel.lidCloseAwakeMessage = nil
+            case .preparedInactive:
+                self.settingsModel.lidCloseAwakeMessage = "激活后生效"
+            case .off:
+                if self.settingsModel.lidCloseAwakeMessage == "激活后生效" {
+                    self.settingsModel.lidCloseAwakeMessage = nil
+                }
+            case .authorizationFailed:
+                self.settingsModel.setLidCloseAwake(false)
+                self.settingsModel.lidCloseAwakeMessage = "未完成管理员授权"
+            case .enableFailed:
+                self.settingsModel.setLidCloseAwake(false)
+                self.settingsModel.lidCloseAwakeMessage = "启用合盖不休眠失败"
+            case .restoreFailed:
+                self.settingsModel.lidCloseAwakeMessage = "恢复合盖休眠失败，将在下次启动重试"
+            }
+        }
     }
 }
 
@@ -24,7 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         #endif
 
-        DispatchQueue.main.async {
+        MacKeeperRuntime.shared.recoverLidSleep {
             if UserDefaults.standard.bool(forKey: MacKeeperPreferenceKeys.activateOnLaunch) {
                 MacKeeperRuntime.shared.controller.activate()
             }
@@ -98,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationWillTerminate(_ notification: Notification) {
-        MacKeeperRuntime.shared.controller.stopForQuit()
+        MacKeeperRuntime.shared.stopForQuit()
     }
 }
 
