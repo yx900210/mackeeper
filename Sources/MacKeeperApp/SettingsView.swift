@@ -71,26 +71,23 @@ struct SettingsDrawer: View {
                         .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     Text("\(model.thresholdPercent)%")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(PanelPalette.primaryText)
                         .monospacedDigit()
                 }
 
-                Slider(
-                    value: Binding(
-                        get: { Double(model.thresholdPercent) },
-                        set: { model.setThresholdPercent(Int($0.rounded())) }
-                    ),
-                    in: 1...99,
-                    step: 1
+                CompactThresholdSlider(
+                    threshold: Binding(
+                        get: { model.thresholdPercent },
+                        set: { model.setThresholdPercent($0) }
+                    )
                 )
-                .controlSize(.small)
             }
 
             Rectangle()
                 .fill(PanelPalette.hairline)
                 .frame(height: 1)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
 
             VStack(alignment: .leading, spacing: 7) {
                 HStack {
@@ -98,17 +95,10 @@ struct SettingsDrawer: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { model.launchAtLogin },
-                            set: { model.setLaunchAtLogin($0) }
-                        )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .accessibilityLabel("开机自启")
+                    CompactSwitch(
+                        isOn: model.launchAtLogin,
+                        label: "开机自启"
+                    ) { model.setLaunchAtLogin($0) }
                 }
 
                 if let message = model.launchAtLoginMessage {
@@ -123,19 +113,109 @@ struct SettingsDrawer: View {
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { model.activateOnLaunch },
-                            set: { model.setActivateOnLaunch($0) }
-                        )
-                    )
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .accessibilityLabel("启动时默认激活")
+                    CompactSwitch(
+                        isOn: model.activateOnLaunch,
+                        label: "启动时默认激活"
+                    ) { model.setActivateOnLaunch($0) }
                 }
             }
         }
+    }
+}
+
+struct CompactThresholdSlider: View {
+    @Binding var threshold: Int
+    private let range = 1...99
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(1, geometry.size.width)
+            let span = Double(range.upperBound - range.lowerBound)
+            let fraction = max(0, min(1, Double(threshold - range.lowerBound) / span))
+            let knobX = width * fraction
+
+            let applyLocation: (CGFloat) -> Void = { rawX in
+                let x = max(0, min(width, rawX))
+                let value = Double(range.lowerBound) + (x / width) * span
+                threshold = max(range.lowerBound, min(range.upperBound, Int(value.rounded())))
+            }
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.black.opacity(0.10))
+                    .frame(height: 4)
+                Capsule()
+                    .fill(Color.accentColor.opacity(0.88))
+                    .frame(width: knobX, height: 4)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(Color.black.opacity(0.08), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.14), radius: 2, x: 0, y: 1)
+                    .offset(x: knobX - 7)
+            }
+            .frame(height: 14)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        applyLocation(drag.location.x)
+                    }
+            )
+            .simultaneousGesture(
+                SpatialTapGesture()
+                    .onEnded { tap in
+                        applyLocation(tap.location.x)
+                    }
+            )
+        }
+        .frame(height: 14)
+        .padding(.horizontal, 7)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("电池下限阈值")
+        .accessibilityValue("\(threshold)%")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                threshold = min(range.upperBound, threshold + 1)
+            case .decrement:
+                threshold = max(range.lowerBound, threshold - 1)
+            @unknown default:
+                break
+            }
+        }
+    }
+}
+
+struct CompactSwitch: View {
+    let isOn: Bool
+    let label: String
+    let onChange: (Bool) -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            onChange(!isOn)
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(isOn ? Color.accentColor.opacity(hovering ? 0.98 : 0.88) : Color.black.opacity(hovering ? 0.16 : 0.11))
+                    .frame(width: 34, height: 18)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(Color.black.opacity(0.06), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.16), radius: 1.5, x: 0, y: 1)
+                    .padding(2)
+            }
+            .frame(width: 34, height: 18)
+            .animation(.easeOut(duration: 0.16), value: isOn)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(label)
+        .accessibilityLabel(label)
+        .accessibilityValue(isOn ? "开启" : "关闭")
     }
 }

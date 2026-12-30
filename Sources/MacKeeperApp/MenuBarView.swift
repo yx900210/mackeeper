@@ -438,7 +438,7 @@ struct StatusInfoRow: View {
                 .foregroundStyle(PanelPalette.secondaryText)
                 .frame(width: 42, alignment: .leading)
             Text(value)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(PanelPalette.primaryText)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
@@ -618,7 +618,7 @@ struct PanelInfoRow: View {
                 .foregroundStyle(PanelPalette.secondaryText)
                 .frame(width: 42, alignment: .leading)
             Text(value)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(PanelPalette.primaryText)
                 .monospacedDigit()
                 .fixedSize(horizontal: false, vertical: true)
@@ -629,10 +629,10 @@ struct PanelInfoRow: View {
 
 func powerSourceText(_ power: PowerInfo) -> String {
     if power.onAC {
-        return power.isCharging == true ? "外接电源 · 充电中" : "外接电源"
+        return "外接电源"
     }
     if power.onBattery {
-        return power.isCharging == true ? "电池供电 · 充电中" : "电池供电 · 放电中"
+        return "电池供电"
     }
     return "电源状态未知"
 }
