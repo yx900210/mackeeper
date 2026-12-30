@@ -84,6 +84,7 @@ struct MenuBarView: View {
                 }
                 Spacer(minLength: 6)
                 BatteryTopBadge(power: refreshModel.power)
+                CopyPowerInfoButton(controller: controller)
                 ExitIconButton()
             }
 
@@ -301,6 +302,127 @@ struct ExitIconButton: View {
         .help("退出 MacKeeper")
         .accessibilityLabel("退出 MacKeeper")
     }
+}
+
+struct CopyPowerInfoButton: View {
+    let controller: KeepAwakeController
+    @State private var hovering = false
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            let json = powerDiagnosticsJSON(controller: controller)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(json, forType: .string)
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.clipboard")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(copied ? PanelPalette.activeGreen : PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.black.opacity(hovering ? 0.06 : 0)))
+                .overlay(Circle().stroke(Color.black.opacity(hovering ? 0.08 : 0), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(.easeOut(duration: 0.15), value: copied)
+        .help(copied ? "已复制电源诊断 JSON" : "复制电源诊断信息（JSON）")
+        .accessibilityLabel(copied ? "已复制电源诊断 JSON" : "复制电源诊断信息 JSON")
+    }
+}
+
+func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
+    let snapshot = SystemProbe.snapshot()
+    let power = snapshot.power
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime]
+
+    let heldAssertions: [[String: Any]] = controller.heldAssertions.map { assertion in
+        [
+            "type": assertion.kind.rawValue,
+            "name": assertion.name
+        ]
+    }
+    let owners: [[String: Any]] = snapshot.assertions.owners.map { owner in
+        [
+            "pid": owner.pid,
+            "process": owner.process,
+            "type": owner.type,
+            "name": owner.name
+        ]
+    }
+
+    let payload: [String: Any] = [
+        "schema_version": 1,
+        "app": "MacKeeper",
+        "app_version": version,
+        "generated_at": formatter.string(from: Date()),
+        "device": deviceInfoLine(),
+        "system": [
+            "macOS": systemInfoLine(),
+            "build": sysctlString("kern.osversion") ?? "",
+            "chip": sysctlString("machdep.cpu.brand_string") ?? ""
+        ],
+        "tool": [
+            "status": controller.statusTitle,
+            "is_active": controller.isActive,
+            "threshold_percent": controller.thresholdPercent,
+            "held_assertions": heldAssertions
+        ],
+        "power": [
+            "source": power.sourceKind.rawValue,
+            "percent": jsonInt(power.percent),
+            "is_charging": jsonBool(power.isCharging),
+            "on_ac": power.onAC,
+            "on_battery": power.onBattery,
+            "time_to_empty_minutes": jsonInt(power.timeToEmptyMinutes),
+            "time_to_full_charge_minutes": jsonInt(power.timeToFullChargeMinutes),
+            "battery_present": jsonBool(power.isPresent)
+        ],
+        "pmset": [
+            "battery": snapshot.customSettings.battery,
+            "ac": snapshot.customSettings.ac,
+            "live": snapshot.liveSettings
+        ],
+        "display": [
+            "asleep": snapshot.displayAsleep,
+            "screen_locked": jsonBool(snapshot.screen.locked),
+            "idle_seconds": snapshot.idleSeconds,
+            "lid_closed": jsonBool(snapshot.lid.closed),
+            "clamshell_causes_sleep": jsonBool(snapshot.lid.causesSleep)
+        ],
+        "assertions": [
+            "counts": snapshot.assertions.counts,
+            "owners": owners
+        ],
+        "sleep_stats": [
+            "sleep_count": jsonInt(snapshot.sleepStats.sleepCount),
+            "dark_wake_count": jsonInt(snapshot.sleepStats.darkWakeCount),
+            "user_wake_count": jsonInt(snapshot.sleepStats.userWakeCount)
+        ],
+        "probe_errors": snapshot.probeErrors
+    ]
+
+    guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
+          let string = String(data: data, encoding: .utf8) else {
+        return "{}"
+    }
+    return string
+}
+
+private func jsonInt(_ value: Int?) -> Any {
+    if let value { return value }
+    return NSNull()
+}
+
+private func jsonBool(_ value: Bool?) -> Any {
+    if let value { return value }
+    return NSNull()
 }
 
 struct PanelInfoRow: View {
