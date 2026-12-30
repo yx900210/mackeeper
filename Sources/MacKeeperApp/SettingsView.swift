@@ -64,11 +64,11 @@ struct SettingsDrawer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text("电池下限阈值")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(PanelPalette.primaryText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     Text("\(model.thresholdPercent)%")
                         .font(.system(size: 13, weight: .semibold))
@@ -84,22 +84,19 @@ struct SettingsDrawer: View {
                     in: 1...99,
                     step: 1
                 )
-
-                Text("电量降到该值时自动停用")
-                    .font(.system(size: 11))
-                    .foregroundStyle(PanelPalette.secondaryText)
+                .controlSize(.small)
             }
 
             Rectangle()
                 .fill(PanelPalette.hairline)
                 .frame(height: 1)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 7) {
                 HStack {
                     Text("开机自启")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(PanelPalette.primaryText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     Toggle(
                         "",
@@ -110,20 +107,21 @@ struct SettingsDrawer: View {
                     )
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                     .accessibilityLabel("开机自启")
                 }
 
                 if let message = model.launchAtLoginMessage {
                     Text(message)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(PanelPalette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 HStack {
                     Text("启动时默认激活")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(PanelPalette.primaryText)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     Toggle(
                         "",
@@ -134,6 +132,7 @@ struct SettingsDrawer: View {
                     )
                     .labelsHidden()
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                     .accessibilityLabel("启动时默认激活")
                 }
             }

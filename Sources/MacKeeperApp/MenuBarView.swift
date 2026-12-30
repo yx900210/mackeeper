@@ -112,6 +112,13 @@ struct MenuBarView: View {
         }
     }
 
+    private func closeSettings() {
+        guard showSettings else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+            showSettings = false
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
@@ -120,17 +127,22 @@ struct MenuBarView: View {
                     isActive: controller.isActive,
                     color: statusColor
                 ) {
+                    closeSettings()
                     controller.toggle()
                 }
                 Spacer(minLength: 4)
                 BatteryTopBadge(power: refreshModel.power)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        closeSettings()
+                    }
                 HStack(spacing: 3) {
                     SettingsIconButton(isOpen: showSettings) {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
                             showSettings.toggle()
                         }
                     }
-                    CopyPowerInfoButton(controller: controller)
+                    CopyPowerInfoButton(controller: controller, onWillCopy: closeSettings)
                     ExitIconButton()
                 }
             }
@@ -139,7 +151,7 @@ struct MenuBarView: View {
                 Rectangle()
                     .fill(PanelPalette.hairline)
                     .frame(height: 1)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 6)
 
                 SettingsDrawer(model: settingsModel)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -148,13 +160,24 @@ struct MenuBarView: View {
             Rectangle()
                 .fill(PanelPalette.hairline)
                 .frame(height: 1)
-                .padding(.vertical, 9)
+                .padding(.vertical, 8)
 
             VStack(alignment: .leading, spacing: 5) {
                 PanelInfoRow(label: "设备", value: deviceInfoLine())
                 PanelInfoRow(label: "系统", value: systemInfoLine())
-                PanelInfoRow(label: "电源", value: powerSourceText(refreshModel.power))
-                StatusInfoRow(value: statusSummary, stars: githubStats.stars)
+                PanelInfoRow(
+                    label: "电源",
+                    value: "\(powerSourceText(refreshModel.power)) · 电量阈值\(controller.thresholdPercent)%"
+                )
+                StatusInfoRow(
+                    value: statusSummary,
+                    stars: githubStats.stars,
+                    onOpenProject: closeSettings
+                )
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                closeSettings()
             }
 
             #if DEBUG
@@ -404,6 +427,7 @@ struct SettingsIconButton: View {
 struct StatusInfoRow: View {
     let value: String
     let stars: Int?
+    let onOpenProject: () -> Void
     @State private var hovering = false
     private let projectURL = URL(string: "https://github.com/yx900210/mackeeper")!
 
@@ -420,6 +444,7 @@ struct StatusInfoRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             Button {
+                onOpenProject()
                 NSWorkspace.shared.open(projectURL)
             } label: {
                 Image(nsImage: githubMarkImage())
@@ -436,10 +461,10 @@ struct StatusInfoRow: View {
 
             HStack(spacing: 3) {
                 Image(systemName: "star.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: 11))
                     .foregroundStyle(Color(red: 0.93, green: 0.70, blue: 0.16))
                 Text(stars.map(String.init) ?? "—")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(PanelPalette.secondaryText)
                     .monospacedDigit()
             }
@@ -457,11 +482,13 @@ func githubMarkImage() -> NSImage {
 
 struct CopyPowerInfoButton: View {
     let controller: KeepAwakeController
+    let onWillCopy: () -> Void
     @State private var hovering = false
     @State private var copied = false
 
     var body: some View {
         Button {
+            onWillCopy()
             let json = powerDiagnosticsJSON(controller: controller)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(json, forType: .string)
