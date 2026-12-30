@@ -5,26 +5,6 @@ import IOKit
 import IOKit.pwr_mgt
 import MacKeeperCore
 
-enum Shell {
-    @discardableResult
-    static func run(_ path: String, _ arguments: [String]) -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
-        } catch {
-            return (-1, error.localizedDescription)
-        }
-    }
-}
-
 /// Serializes administrator prompts and brings the menu-bar app forward so
 /// SecurityAgent's password dialog appears in front of other apps.
 enum AdminShell {
@@ -47,7 +27,7 @@ enum AdminShell {
 
         bringAppToFront()
         let source = "do shell script \(appleScriptString(command)) with administrator privileges with prompt \(appleScriptString(prompt))"
-        return Shell.run("/usr/bin/osascript", ["-e", source]).status == 0
+        return CommandRunner.run("/usr/bin/osascript", ["-e", source]).status == 0
     }
 
     private static func bringAppToFront() {
@@ -70,8 +50,38 @@ enum AdminShell {
 }
 
 enum SudoersSupport {
+    private static let sleepDisabledRegex = try! NSRegularExpression(pattern: "SleepDisabled\\s+1")
+
     static func sleepDisabled(inPmsetOutput output: String) -> Bool {
-        output.range(of: #"SleepDisabled\s+1"#, options: .regularExpression) != nil
+        let range = NSRange(output.startIndex..<output.endIndex, in: output)
+        return sleepDisabledRegex.firstMatch(in: output, options: [], range: range) != nil
+    }
+
+    /// Reads IOPMrootDomain's SleepDisabled property without spawning pmset.
+    private static func nativeSleepDisabled() -> Bool? {
+        let service = IOServiceGetMatchingService(
+            kIOMainPortDefault,
+            IOServiceMatching("IOPMrootDomain")
+        )
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let raw = IORegistryEntryCreateCFProperty(
+            service,
+            "SleepDisabled" as CFString,
+            kCFAllocatorDefault,
+            0
+        )?.takeRetainedValue() else { return nil }
+        if let value = raw as? Bool { return value }
+        if let number = raw as? NSNumber { return number.boolValue }
+        return nil
+    }
+
+    /// Native IORegistry read first; falls back to read-only pmset -g when unavailable.
+    static func currentSleepDisabled() -> Bool? {
+        if let native = nativeSleepDisabled() { return native }
+        let report = CommandRunner.run("/usr/bin/pmset", ["-g"])
+        guard report.status == 0 else { return nil }
+        return sleepDisabled(inPmsetOutput: report.output)
     }
 
     /// NOPASSWD rule granted by uid, limited to exactly the two pmset commands
@@ -89,9 +99,7 @@ enum Sudoers {
     static let rulePath = "/etc/sudoers.d/mackeeper-clamshell"
 
     static func isConfigured() -> Bool {
-        let report = Shell.run("/usr/bin/pmset", ["-g"])
-        guard report.status == 0 else { return false }
-        let currentlyDisabled = SudoersSupport.sleepDisabled(inPmsetOutput: report.output)
+        guard let currentlyDisabled = SudoersSupport.currentSleepDisabled() else { return false }
         return pmsetDisableSleep(currentlyDisabled)
     }
 
@@ -104,7 +112,7 @@ enum Sudoers {
 
     /// Passwordless write; returns false silently when the rule is absent.
     static func pmsetDisableSleep(_ on: Bool) -> Bool {
-        let result = Shell.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "-a", "disablesleep", on ? "1" : "0"])
+        let result = CommandRunner.run("/usr/bin/sudo", ["-n", "/usr/bin/pmset", "-a", "disablesleep", on ? "1" : "0"])
         return result.status == 0
     }
 
@@ -195,8 +203,7 @@ final class LidSleepManager {
                 } else {
                     self.enabled = false
                     self.configured = false
-                    let report = Shell.run("/usr/bin/pmset", ["-g"])
-                    if report.status == 0, !SudoersSupport.sleepDisabled(inPmsetOutput: report.output) {
+                    if SudoersSupport.currentSleepDisabled() == false {
                         UserDefaults.standard.set(false, forKey: MacKeeperPreferenceKeys.sleepDisabledRecovery)
                     }
                     completion(.enableFailed)
@@ -210,9 +217,8 @@ final class LidSleepManager {
         enabled = false
         sleepQueue.async { [weak self] in
             guard let self else { return }
-            let report = Shell.run("/usr/bin/pmset", ["-g"])
-            let currentlyDisabled = report.status == 0 && SudoersSupport.sleepDisabled(inPmsetOutput: report.output)
-            if report.status == 0, !currentlyDisabled {
+            let currentlyDisabled = SudoersSupport.currentSleepDisabled()
+            if currentlyDisabled == false {
                 UserDefaults.standard.set(false, forKey: MacKeeperPreferenceKeys.sleepDisabledRecovery)
                 DispatchQueue.main.async {
                     guard gen == self.generation else { return }
@@ -257,8 +263,7 @@ final class LidSleepManager {
         }
         sleepQueue.async { [weak self] in
             guard let self else { return }
-            let report = Shell.run("/usr/bin/pmset", ["-g"])
-            if report.status == 0, !SudoersSupport.sleepDisabled(inPmsetOutput: report.output) {
+            if SudoersSupport.currentSleepDisabled() == false {
                 UserDefaults.standard.set(false, forKey: MacKeeperPreferenceKeys.sleepDisabledRecovery)
                 DispatchQueue.main.async { completion(true) }
                 return
@@ -286,14 +291,13 @@ final class LidSleepManager {
         stopReapplyTimer()
         terminating = true
         sleepQueue.sync {
-            let report = Shell.run("/usr/bin/pmset", ["-g"])
-            let currentlyDisabled = report.status == 0 && SudoersSupport.sleepDisabled(inPmsetOutput: report.output)
-            if report.status == 0, !currentlyDisabled {
+            let currentlyDisabled = SudoersSupport.currentSleepDisabled()
+            if currentlyDisabled == false {
                 UserDefaults.standard.set(false, forKey: MacKeeperPreferenceKeys.sleepDisabledRecovery)
                 enabled = false
                 return
             }
-            if currentlyDisabled || recoveryMarker, Sudoers.pmsetDisableSleep(false) {
+            if currentlyDisabled == true || recoveryMarker, Sudoers.pmsetDisableSleep(false) {
                 UserDefaults.standard.set(false, forKey: MacKeeperPreferenceKeys.sleepDisabledRecovery)
                 enabled = false
                 sleepIfLidClosed()
@@ -307,11 +311,10 @@ final class LidSleepManager {
     private func startReapplyTimer() {
         stopReapplyTimer()
         let timer = DispatchSource.makeTimerSource(queue: sleepQueue)
-        timer.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        timer.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
         timer.setEventHandler { [weak self] in
             guard let self, self.enabled, !self.terminating else { return }
-            let report = Shell.run("/usr/bin/pmset", ["-g"])
-            if report.status == 0, !SudoersSupport.sleepDisabled(inPmsetOutput: report.output) {
+            if SudoersSupport.currentSleepDisabled() == false {
                 _ = Sudoers.pmsetDisableSleep(true)
             }
         }
@@ -325,7 +328,7 @@ final class LidSleepManager {
     }
 
     private func sleepIfLidClosed() {
-        let lidRaw = Shell.run("/usr/sbin/ioreg", ["-r", "-k", "AppleClamshellState", "-d", "4"]).output
+        let lidRaw = CommandRunner.run("/usr/sbin/ioreg", ["-r", "-k", "AppleClamshellState", "-d", "4"]).output
         guard SystemProbe.parseLid(lidRaw).closed == true else { return }
         let rootDomain = IOPMFindPowerManagement(kIOMainPortDefault)
         guard rootDomain != 0 else { return }

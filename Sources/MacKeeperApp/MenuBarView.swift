@@ -9,18 +9,26 @@ enum PanelPalette {
     static let secondaryText = Color.black.opacity(0.46)
     static let hairline = Color.black.opacity(0.08)
     static let activeGreen = Color(red: 0.16, green: 0.72, blue: 0.36)
-    static let lowOrange = Color(red: 0.94, green: 0.56, blue: 0.10)
-    static let lidOrange = Color(red: 0.94, green: 0.56, blue: 0.10)
+    static let orange = Color(red: 0.94, green: 0.56, blue: 0.10)
+    static let lowBatteryRed = Color(red: 0.95, green: 0.40, blue: 0.38).opacity(0.68)
 }
 
-/// Runs a main-runloop timer in common modes so power source changes and the
-/// activation timer refresh even while the popover is open and tracking events.
+/// Runs a main-runloop timer only while the popover is visible. Active sessions
+/// reuse the controller's battery monitor instead of reading IOPS twice.
 final class PanelRefreshModel: ObservableObject {
-    @Published private(set) var power: PowerInfo = SystemProbe.powerInfo()
+    @Published private(set) var power: PowerInfo
     @Published private(set) var now: Date = Date()
+    private let controller: KeepAwakeController
     private var timer: Timer?
 
-    init() {
+    init(controller: KeepAwakeController) {
+        self.controller = controller
+        self.power = controller.power
+    }
+
+    func start() {
+        refreshNow()
+        guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             self?.refreshNow()
         }
@@ -28,12 +36,17 @@ final class PanelRefreshModel: ObservableObject {
         self.timer = timer
     }
 
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+    }
+
     deinit {
         timer?.invalidate()
     }
 
     func refreshNow() {
-        let updatedPower = SystemProbe.powerInfo()
+        let updatedPower = controller.isActive ? controller.power : SystemProbe.powerInfo()
         if updatedPower != power {
             power = updatedPower
         }
@@ -43,13 +56,15 @@ final class PanelRefreshModel: ObservableObject {
 
 final class GitHubStatsModel: ObservableObject {
     @Published private(set) var stars: Int?
+    private static var cachedStars: Int?
     private var started = false
 
-    init() {
-        fetch()
-    }
-
-    func fetch() {
+    func fetchIfNeeded() {
+        if stars != nil { return }
+        if let cached = Self.cachedStars {
+            stars = cached
+            return
+        }
         guard !started else { return }
         started = true
         guard let url = URL(string: "https://api.github.com/repos/yx900210/mackeeper") else { return }
@@ -63,6 +78,7 @@ final class GitHubStatsModel: ObservableObject {
                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let count = object["stargazers_count"] as? Int else { return }
             DispatchQueue.main.async {
+                Self.cachedStars = count
                 self?.stars = count
             }
         }.resume()
@@ -72,10 +88,15 @@ final class GitHubStatsModel: ObservableObject {
 struct MenuBarView: View {
     @ObservedObject var controller: KeepAwakeController
     @ObservedObject private var settingsModel = MacKeeperRuntime.shared.settingsModel
-    @StateObject private var refreshModel = PanelRefreshModel()
+    @StateObject private var refreshModel: PanelRefreshModel
     @StateObject private var githubStats = GitHubStatsModel()
     @State private var showSettings = false
     private let popoverWidth: CGFloat = 300
+
+    init(controller: KeepAwakeController) {
+        self.controller = controller
+        _refreshModel = StateObject(wrappedValue: PanelRefreshModel(controller: controller))
+    }
 
     private var isPanelPreview: Bool {
         #if DEBUG
@@ -85,14 +106,24 @@ struct MenuBarView: View {
         #endif
     }
 
+    private var displayedPower: PowerInfo {
+        controller.isActive ? controller.power : refreshModel.power
+    }
+
+    private var batteryBelowThreshold: Bool {
+        guard let percent = controller.power.percent else { return false }
+        return percent < controller.thresholdPercent
+    }
+
     private var statusColor: Color {
         switch controller.status {
         case .active:
-            return settingsModel.lidCloseAwake ? PanelPalette.lidOrange : PanelPalette.activeGreen
+            if batteryBelowThreshold { return PanelPalette.lowBatteryRed }
+            return settingsModel.lidCloseAwake ? PanelPalette.orange : PanelPalette.activeGreen
         case .inactive:
             return Color.black.opacity(0.34)
         case .refusedLowBattery, .autoStoppedLowBattery:
-            return PanelPalette.lowOrange
+            return PanelPalette.lowBatteryRed
         }
     }
 
@@ -142,7 +173,7 @@ struct MenuBarView: View {
                     .onTapGesture {
                         closeSettings()
                     }
-                BatteryTopBadge(power: refreshModel.power)
+                BatteryTopBadge(power: displayedPower)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         closeSettings()
@@ -178,7 +209,7 @@ struct MenuBarView: View {
                 PanelInfoRow(label: "系统", value: systemInfoLine())
                 PanelInfoRow(
                     label: "电源",
-                    value: "\(powerSourceText(refreshModel.power)) · 电量阈值\(controller.thresholdPercent)%"
+                    value: "\(powerSourceText(displayedPower)) · 电量阈值\(controller.thresholdPercent)%"
                 )
                 StatusInfoRow(
                     value: statusSummary,
@@ -216,12 +247,16 @@ struct MenuBarView: View {
         .background(GlassPanelBackground())
         .environment(\.colorScheme, .light)
         .onAppear {
-            refreshModel.refreshNow()
+            refreshModel.start()
+            githubStats.fetchIfNeeded()
             #if DEBUG
             if !isPanelPreview {
                 controller.refreshDiagnostics()
             }
             #endif
+        }
+        .onDisappear {
+            refreshModel.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             closeSettings()
@@ -333,7 +368,7 @@ struct BatteryTopBadge: View {
             return PanelPalette.activeGreen
         }
         if power.onBattery, let percent = power.percent, percent <= 15 {
-            return PanelPalette.lowOrange
+            return PanelPalette.orange
         }
         return Color.black.opacity(0.72)
     }
@@ -532,9 +567,9 @@ struct CopyPowerInfoButton: View {
 
 func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
     let power = SystemProbe.powerInfo()
-    let customResult = SystemProbe.runCommand("/usr/bin/pmset", ["-g", "custom"])
+    let customResult = CommandRunner.run("/usr/bin/pmset", ["-g", "custom"])
     let custom = PmsetParser.parseCustom(customResult.output)
-    let liveResult = SystemProbe.runCommand("/usr/bin/pmset", ["-g"])
+    let liveResult = CommandRunner.run("/usr/bin/pmset", ["-g"])
     let sleepDisabled: Any = liveResult.status == 0
         ? SudoersSupport.sleepDisabled(inPmsetOutput: liveResult.output)
         : NSNull()
@@ -779,15 +814,23 @@ struct DebugRow: View {
     }
 }
 
-func formatClock(_ date: Date) -> String {
+private let debugClockFormatter: DateFormatter = {
     let formatter = DateFormatter()
     formatter.dateFormat = "HH:mm:ss"
-    return formatter.string(from: date)
+    return formatter
+}()
+
+private let debugDateTimeFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    return formatter
+}()
+
+func formatClock(_ date: Date) -> String {
+    debugClockFormatter.string(from: date)
 }
 
 func formatDateTime(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-    return formatter.string(from: date)
+    debugDateTimeFormatter.string(from: date)
 }
 #endif

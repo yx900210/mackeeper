@@ -58,16 +58,6 @@ public struct ScreenInfo: Equatable, Sendable {
     }
 }
 
-public struct CommandOutput: Equatable, Sendable {
-    public let status: Int32
-    public let output: String
-
-    public init(status: Int32, output: String) {
-        self.status = status
-        self.output = output
-    }
-}
-
 public struct SystemSnapshot: Equatable, Sendable {
     public let timestamp: Date
     public let power: PowerInfo
@@ -194,29 +184,21 @@ public enum SystemProbe {
         return CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)
     }
 
-    public static func runCommand(_ path: String, _ arguments: [String]) -> CommandOutput {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            let output = String(data: data, encoding: .utf8) ?? ""
-            return CommandOutput(status: process.terminationStatus, output: output)
-        } catch {
-            return CommandOutput(status: -1, output: "Failed to launch \(path): \(error.localizedDescription)")
-        }
-    }
+    private static let lidClosedRegex = try! NSRegularExpression(
+        pattern: "\"AppleClamshellState\"\\s*=\\s*(Yes|No)"
+    )
+    private static let lidCausesSleepRegex = try! NSRegularExpression(
+        pattern: "\"AppleClamshellCausesSleep\"\\s*=\\s*(Yes|No)"
+    )
+    private static let screenLockRegex = try! NSRegularExpression(
+        pattern: "<key>CGSSessionScreenIsLocked</key>\\s*(?:<true/>|<false/>)"
+    )
 
     public static func snapshot() -> SystemSnapshot {
         var errors: [String] = []
 
         func run(_ path: String, _ args: [String], label: String) -> String {
-            let result = runCommand(path, args)
+            let result = CommandRunner.run(path, args)
             if result.status != 0 {
                 errors.append("\(label) exited \(result.status): \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))")
             }
@@ -251,26 +233,22 @@ public enum SystemProbe {
     }
 
     public static func parseLid(_ output: String) -> LidInfo {
-        func boolValue(_ key: String) -> Bool? {
-            let pattern = "\"\(NSRegularExpression.escapedPattern(for: key))\"\\s*=\\s*(Yes|No)"
-            let regex = try! NSRegularExpression(pattern: pattern)
+        func boolValue(_ regex: NSRegularExpression) -> Bool? {
             let range = NSRange(output.startIndex..<output.endIndex, in: output)
             guard let match = regex.firstMatch(in: output, options: [], range: range),
                   let capture = Range(match.range(at: 1), in: output) else { return nil }
             return String(output[capture]) == "Yes"
         }
         return LidInfo(
-            closed: boolValue("AppleClamshellState"),
-            causesSleep: boolValue("AppleClamshellCausesSleep"),
+            closed: boolValue(lidClosedRegex),
+            causesSleep: boolValue(lidCausesSleepRegex),
             raw: output
         )
     }
 
     public static func parseScreen(_ output: String) -> ScreenInfo {
-        let keyPattern = "<key>CGSSessionScreenIsLocked</key>\\s*(?:<true/>|<false/>)"
-        let regex = try! NSRegularExpression(pattern: keyPattern)
         let range = NSRange(output.startIndex..<output.endIndex, in: output)
-        guard let match = regex.firstMatch(in: output, options: [], range: range) else {
+        guard let match = screenLockRegex.firstMatch(in: output, options: [], range: range) else {
             // Observed unlocked sessions omit the key entirely.
             return ScreenInfo(locked: false, raw: output)
         }

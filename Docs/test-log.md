@@ -126,3 +126,26 @@
 - `Scripts/build_app.sh release` 生成 `dist/MacKeeper.app`（LSUIElement=true，ad-hoc 签名）。字节搜索确认发布二进制不含“调试摘要/打开诊断窗口/模拟电量跨阈值/原始输出：pmset/MacKeeper 诊断”等调试界面字符串；Debug 二进制含这些字符串。
 - 启动 Release 进程 pid 6052，无窗口、无 Dock 图标、激活前无 MacKeeper 断言。
 - 限制：cua-driver 在本会话没有前台输入权限，无法点击菜单栏气泡完成发布版的自动点击测试；发布版界面仅保留状态、电量、一个主按钮、合盖提示与退出链接，交互逻辑与已实测的控制器相同。菜单栏点击需用户手动确认。
+
+## 优化复测：原生 SleepDisabled 读取与代码精简（2026-12-30）
+
+优化前（Release pid 744，合盖模式激活，`SleepDisabled 1`，阈值 10%）：
+
+- 20 秒累计 CPU 时间增加 0.24 秒，约等于单核 1.2%；此前进程生命周期平均约 1.1%，`ps` 瞬时采样 0.4%–1.0%。
+- `ps` RSS 约 68,000 KB；`footprint` 实际物理 footprint 17 MB（峰值 17.4 MB），`vmmap` 可写脏页约 12.4 MB。RSS 包含共享框架与 dyld 共享缓存映射，不代表全部是私有内存。
+- 单次只读 `pmset -g` 约 5.2 ms，瞬时峰值内存约 2.4 MiB；0.5 秒循环每秒启动约 2 个短命进程。
+
+优化内容：
+
+- 0.5 秒定时器改用原生 `IORegistryEntryCreateCFProperty` 读取 `IOPMrootDomain` 的 `SleepDisabled`（带 100 ms leeway），原生不可用时回退只读 `pmset -g`。
+- `Shell.run` 与 `SystemProbe.runCommand` 合并为 Core 的 `CommandRunner.run`；抽取 `SudoersSupport.currentSleepDisabled()`；移除未使用的 `powerLine`，`statusDetail` 仅保留在 Debug；缓存解析正则与调试日期格式器；合并重复橙色常量。
+- 面板刷新定时器仅在面板可见时运行，激活期间复用控制器每 2 秒的电池监控；GitHub star 改为首次打开面板时懒加载并缓存。
+- 电量低于设定阈值时菜单栏闪电图标与激活状态胶囊显示半透明浅红色警示（电量不足状态同为红色），模式文字不变。
+
+优化后（Release pid 6685，合盖模式激活，`SleepDisabled 1`，阈值 10%，电量 16%）：
+
+- 20 秒累计 CPU 时间增加 0.11 秒，约等于单核 **0.55%**；相比优化前约 1.2% 降低一半以上。
+- `ps` RSS 约 70,224 KB；`footprint` 实际物理 footprint 17.1 MB（峰值 17.2 MB），稳定且无泄漏迹象。RSS 的小幅差异来自共享映射记账，私有 footprint 基本不变。
+- 原生 IORegistry 读取实测：`SleepDisabled 1` 时属性为 `"SleepDisabled" = Yes`，`SleepDisabled 0` 时为 `"SleepDisabled" = No`，与 `pmset -g` 一致；优化后定时器不再启动 `pmset -g` 子进程，仅在检测到标志被系统清除时执行一次免密 `sudo -n pmset -a disablesleep 1`。
+- Debug 预览验证：启动时原生读取发现遗留的 `SleepDisabled 1` 并恢复为 0、恢复标记归零；开启合盖不休眠并激活后设置 1，超过 12 秒仍保持 1；停用后约 2 秒恢复 0、标记归零。普通激活绿色、合盖激活橙色保持不变；阈值设为 30% 高于当前电量时，菜单栏图标显示半透明浅红色 `bolt.slash`，点击激活被拒绝后胶囊显示红色圆点与“电量不足”。
+- `MacKeeperSelfTest` 47 项全部通过；Release 重新构建后保持合盖模式激活、`SleepDisabled 1`、两项断言持有。

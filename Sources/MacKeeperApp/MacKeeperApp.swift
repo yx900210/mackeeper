@@ -55,9 +55,7 @@ final class MacKeeperRuntime {
         ) { [weak self] outcome in
             guard let self else { return }
             switch outcome {
-            case .on:
-                self.settingsModel.lidCloseAwakeMessage = nil
-            case .preparedInactive:
+            case .on, .preparedInactive:
                 self.settingsModel.lidCloseAwakeMessage = nil
             case .off:
                 break
@@ -188,10 +186,17 @@ struct MenuBarIcon: View {
         return "MacKeeper：未激活"
     }
 
+    private var batteryBelowThreshold: Bool {
+        guard let percent = controller.power.percent else { return false }
+        return percent < controller.thresholdPercent
+    }
+
     var body: some View {
         Image(nsImage: controller.isActive
-            ? (settingsModel.lidCloseAwake ? StatusIconImage.activeLid : StatusIconImage.active)
-            : StatusIconImage.inactive)
+            ? (batteryBelowThreshold
+                ? StatusIconImage.activeLowBattery
+                : (settingsModel.lidCloseAwake ? StatusIconImage.activeLid : StatusIconImage.active))
+            : (batteryBelowThreshold ? StatusIconImage.inactiveLowBattery : StatusIconImage.inactive))
             .renderingMode(.original)
             .accessibilityLabel(label)
             .help(label)
@@ -199,12 +204,21 @@ struct MenuBarIcon: View {
 }
 
 enum StatusIconImage {
-    static let active: NSImage = make(active: true, lidAwake: false)
-    static let activeLid: NSImage = make(active: true, lidAwake: true)
-    static let inactive: NSImage = make(active: false, lidAwake: false)
+    static let active: NSImage = make(active: true, lidAwake: false, lowBattery: false)
+    static let activeLid: NSImage = make(active: true, lidAwake: true, lowBattery: false)
+    static let activeLowBattery: NSImage = make(active: true, lidAwake: false, lowBattery: true)
+    static let inactive: NSImage = make(active: false, lidAwake: false, lowBattery: false)
+    static let inactiveLowBattery: NSImage = make(active: false, lidAwake: false, lowBattery: true)
 
-    private static func make(active: Bool, lidAwake: Bool) -> NSImage {
-        let tint = active ? (lidAwake ? NSColor.systemOrange : NSColor.systemGreen) : NSColor.systemGray
+    private static func make(active: Bool, lidAwake: Bool, lowBattery: Bool) -> NSImage {
+        let tint: NSColor
+        if lowBattery {
+            tint = NSColor(calibratedRed: 0.95, green: 0.40, blue: 0.38, alpha: 0.68)
+        } else if !active {
+            tint = NSColor.systemGray
+        } else {
+            tint = lidAwake ? NSColor.systemOrange : NSColor.systemGreen
+        }
         let symbolName = active ? "bolt.fill" : "bolt.slash"
         let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))

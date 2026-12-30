@@ -93,6 +93,20 @@ public struct BatteryTextInfo: Equatable, Sendable {
 }
 
 public enum PmsetParser {
+    private static let assertionCountRegex = try! NSRegularExpression(
+        pattern: "^\\s*([A-Za-z][A-Za-z0-9]*)\\s+(\\d+)\\s*$"
+    )
+    private static let assertionOwnerRegex = try! NSRegularExpression(
+        pattern: "^\\s*pid\\s+(\\d+)\\(([^)]*)\\):.*?\\s([A-Za-z][A-Za-z0-9]*)\\s+named:\\s+\"([^\"]*)\""
+    )
+    private static let sleepCountRegex = try! NSRegularExpression(pattern: "Sleep Count:\\s*(\\d+)")
+    private static let darkWakeRegex = try! NSRegularExpression(pattern: "Dark Wake Count:\\s*(\\d+)")
+    private static let userWakeRegex = try! NSRegularExpression(pattern: "User Wake Count:\\s*(\\d+)")
+    private static let batterySourceRegex = try! NSRegularExpression(pattern: "Now drawing from '([^']+)'")
+    private static let batteryPercentRegex = try! NSRegularExpression(pattern: "(\\d+)%")
+    private static let batteryStateRegex = try! NSRegularExpression(pattern: "\\d+%;\\s*(\\w+)")
+    private static let batteryRemainingRegex = try! NSRegularExpression(pattern: "(\\d+:\\d+) remaining")
+
     public static func parseLive(_ output: String) -> [String: String] {
         var values: [String: String] = [:]
         var inUse = false
@@ -154,11 +168,6 @@ public enum PmsetParser {
         var owners: [AssertionOwner] = []
         var inOwnerSection = false
 
-        let countRegex = try! NSRegularExpression(pattern: "^\\s*([A-Za-z][A-Za-z0-9]*)\\s+(\\d+)\\s*$")
-        let ownerRegex = try! NSRegularExpression(
-            pattern: "^\\s*pid\\s+(\\d+)\\(([^)]*)\\):.*?\\s([A-Za-z][A-Za-z0-9]*)\\s+named:\\s+\"([^\"]*)\""
-        )
-
         for rawLine in output.split(whereSeparator: \.isNewline) {
             let line = String(rawLine)
             if line.contains("Listed by owning process:") {
@@ -171,7 +180,7 @@ public enum PmsetParser {
 
             if inOwnerSection {
                 let nsRange = NSRange(line.startIndex..<line.endIndex, in: line)
-                if let match = ownerRegex.firstMatch(in: line, options: [], range: nsRange),
+                if let match = assertionOwnerRegex.firstMatch(in: line, options: [], range: nsRange),
                    let pidRange = Range(match.range(at: 1), in: line),
                    let processRange = Range(match.range(at: 2), in: line),
                    let typeRange = Range(match.range(at: 3), in: line),
@@ -187,7 +196,7 @@ public enum PmsetParser {
                         )
                     )
                 }
-            } else if let match = countRegex.firstMatch(in: line, options: [], range: NSRange(line.startIndex..<line.endIndex, in: line)),
+            } else if let match = assertionCountRegex.firstMatch(in: line, options: [], range: NSRange(line.startIndex..<line.endIndex, in: line)),
                       let nameRange = Range(match.range(at: 1), in: line),
                       let countRange = Range(match.range(at: 2), in: line),
                       let count = Int(line[countRange]) {
@@ -198,24 +207,22 @@ public enum PmsetParser {
     }
 
     public static func parseStats(_ output: String) -> SleepStats {
-        func extract(_ label: String) -> Int? {
-            let regex = try! NSRegularExpression(pattern: "\(NSRegularExpression.escapedPattern(for: label)):\\s*(\\d+)")
+        func extract(_ regex: NSRegularExpression) -> Int? {
             let nsRange = NSRange(output.startIndex..<output.endIndex, in: output)
             guard let match = regex.firstMatch(in: output, options: [], range: nsRange),
                   let range = Range(match.range(at: 1), in: output) else { return nil }
             return Int(output[range])
         }
         return SleepStats(
-            sleepCount: extract("Sleep Count"),
-            darkWakeCount: extract("Dark Wake Count"),
-            userWakeCount: extract("User Wake Count"),
+            sleepCount: extract(sleepCountRegex),
+            darkWakeCount: extract(darkWakeRegex),
+            userWakeCount: extract(userWakeRegex),
             raw: output
         )
     }
 
     public static func parseBatteryText(_ output: String) -> BatteryTextInfo {
-        func firstCapture(_ pattern: String) -> String? {
-            let regex = try! NSRegularExpression(pattern: pattern)
+        func firstCapture(_ regex: NSRegularExpression) -> String? {
             let nsRange = NSRange(output.startIndex..<output.endIndex, in: output)
             guard let match = regex.firstMatch(in: output, options: [], range: nsRange),
                   match.numberOfRanges > 1,
@@ -223,10 +230,10 @@ public enum PmsetParser {
             return String(output[range])
         }
         return BatteryTextInfo(
-            source: firstCapture("Now drawing from '([^']+)'"),
-            percent: firstCapture("(\\d+)%").flatMap { Int($0) },
-            state: firstCapture("\\d+%;\\s*(\\w+)"),
-            remaining: firstCapture("(\\d+:\\d+) remaining"),
+            source: firstCapture(batterySourceRegex),
+            percent: firstCapture(batteryPercentRegex).flatMap { Int($0) },
+            state: firstCapture(batteryStateRegex),
+            remaining: firstCapture(batteryRemainingRegex),
             raw: output
         )
     }

@@ -94,6 +94,7 @@ public final class KeepAwakeController: ObservableObject {
         }
     }
 
+    #if DEBUG
     public var statusDetail: String {
         switch status {
         case .inactive:
@@ -112,18 +113,7 @@ public final class KeepAwakeController: ObservableObject {
             return "电量未知且未充电，已自动关闭；请插电"
         }
     }
-
-    public var powerLine: String {
-        let source = power.onAC ? "插电" : (power.onBattery ? "电池" : "电源未知")
-        let percent = power.percent.map { "\($0)%" } ?? "电量未知"
-        let charging: String
-        if power.onAC || power.isCharging == true {
-            charging = power.isCharging == true ? "充电中" : "已接电源"
-        } else {
-            charging = "放电中"
-        }
-        return "\(source) · \(percent) · \(charging)"
-    }
+    #endif
 
     @discardableResult
     public func toggle() -> Bool {
