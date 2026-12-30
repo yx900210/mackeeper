@@ -130,9 +130,8 @@ struct MenuBarView: View {
                     closeSettings()
                     controller.toggle()
                 }
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(minWidth: 4, maxWidth: .infinity)
+                Color.clear
+                    .frame(minWidth: 4, maxWidth: .infinity, minHeight: 26, maxHeight: 26)
                     .layoutPriority(-1)
                     .contentShape(Rectangle())
                     .onTapGesture {
