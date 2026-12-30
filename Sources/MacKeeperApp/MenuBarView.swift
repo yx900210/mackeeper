@@ -130,7 +130,14 @@ struct MenuBarView: View {
                     closeSettings()
                     controller.toggle()
                 }
-                Spacer(minLength: 4)
+                Rectangle()
+                    .fill(Color.clear)
+                    .frame(minWidth: 4, maxWidth: .infinity)
+                    .layoutPriority(-1)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        closeSettings()
+                    }
                 BatteryTopBadge(power: refreshModel.power)
                     .contentShape(Rectangle())
                     .onTapGesture {
@@ -211,6 +218,12 @@ struct MenuBarView: View {
                 controller.refreshDiagnostics()
             }
             #endif
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            closeSettings()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            closeSettings()
         }
     }
 }
