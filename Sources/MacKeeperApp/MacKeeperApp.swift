@@ -4,22 +4,58 @@ import MacKeeperCore
 
 final class MacKeeperRuntime {
     static let shared = MacKeeperRuntime()
-    let controller = KeepAwakeController()
-    private init() {}
+    let controller: KeepAwakeController
+    let settingsModel: SettingsModel
+    private var settingsWindow: NSWindow?
+
+    private init() {
+        let controller = KeepAwakeController()
+        self.controller = controller
+        self.settingsModel = SettingsModel(controller: controller)
+    }
+
+    func showSettingsWindow() {
+        if let existing = settingsWindow {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 240),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "MacKeeper 设置"
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsView(model: settingsModel))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow = window
+    }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    #if DEBUG
-    private var diagnosticsWindow: NSWindow?
-    private var panelPreviewWindow: NSWindow?
-
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
         if ProcessInfo.processInfo.environment["MACKEEPER_PANEL_PREVIEW"] == "1" {
             showPanelPreviewWindow()
         } else {
             showDiagnosticsWindow()
         }
+        #endif
+
+        DispatchQueue.main.async {
+            if UserDefaults.standard.bool(forKey: MacKeeperPreferenceKeys.activateOnLaunch) {
+                MacKeeperRuntime.shared.controller.activate()
+            }
+        }
     }
+
+    #if DEBUG
+    private var diagnosticsWindow: NSWindow?
+    private var panelPreviewWindow: NSWindow?
 
     func showPanelPreviewWindow() {
         if let existing = panelPreviewWindow {

@@ -20,6 +20,11 @@ public struct LogEntry: Identifiable, Equatable, Sendable {
     }
 }
 
+public enum MacKeeperPreferenceKeys {
+    public static let thresholdPercent = "thresholdPercent"
+    public static let activateOnLaunch = "activateOnLaunch"
+}
+
 /// Unified keep-awake state machine.
 ///
 /// Runtime work is limited to IOKit assertions, one user-activity declaration
@@ -43,6 +48,10 @@ public final class KeepAwakeController: ObservableObject {
 
     public init() {
         var threshold = 15
+        let stored = UserDefaults.standard.integer(forKey: MacKeeperPreferenceKeys.thresholdPercent)
+        if (1...99).contains(stored) {
+            threshold = stored
+        }
         #if DEBUG
         if let raw = ProcessInfo.processInfo.environment["MACKEEPER_THRESHOLD"],
            let override = Int(raw) {
@@ -169,6 +178,19 @@ public final class KeepAwakeController: ObservableObject {
             lastError = failure.description
             appendLog("激活失败：\(failure.description)")
             return false
+        }
+    }
+
+    /// Updates the battery lower threshold at runtime and persists it in
+    /// UserDefaults. If currently active and the battery is already at or
+    /// below the new threshold, the battery check stops the session.
+    public func setThresholdPercent(_ percent: Int) {
+        let clamped = BatteryGuardConfig(thresholdPercent: percent).thresholdPercent
+        thresholdPercent = clamped
+        UserDefaults.standard.set(clamped, forKey: MacKeeperPreferenceKeys.thresholdPercent)
+        appendLog("电池下限阈值调整为 \(clamped)%")
+        if isActive {
+            checkBattery()
         }
     }
 

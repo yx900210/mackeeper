@@ -34,6 +34,10 @@ dist="$root/dist"
 app="$dist/$app_name"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/Resources"
+if [[ -d "$root/Resources" ]]; then
+  cp -R "$root/Resources/." "$app/Contents/Resources/"
+fi
 cp "$executable" "$app/Contents/MacOS/MacKeeperApp"
 
 cat > "$app/Contents/Info.plist" <<PLIST

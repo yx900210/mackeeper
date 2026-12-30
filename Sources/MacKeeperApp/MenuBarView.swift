@@ -40,9 +40,38 @@ final class PanelRefreshModel: ObservableObject {
     }
 }
 
+final class GitHubStatsModel: ObservableObject {
+    @Published private(set) var stars: Int?
+    private var started = false
+
+    init() {
+        fetch()
+    }
+
+    func fetch() {
+        guard !started else { return }
+        started = true
+        guard let url = URL(string: "https://api.github.com/repos/yx900210/mackeeper") else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("MacKeeper", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.dataTask(with: request) { [weak self] data, _, _ in
+            guard let data,
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let count = object["stargazers_count"] as? Int else { return }
+            DispatchQueue.main.async {
+                self?.stars = count
+            }
+        }.resume()
+    }
+}
+
 struct MenuBarView: View {
     @ObservedObject var controller: KeepAwakeController
     @StateObject private var refreshModel = PanelRefreshModel()
+    @StateObject private var githubStats = GitHubStatsModel()
     private let popoverWidth: CGFloat = 300
 
     private var isPanelPreview: Bool {
@@ -72,18 +101,28 @@ struct MenuBarView: View {
         return controller.statusTitle
     }
 
+    private var statusPillTitle: String {
+        switch controller.status {
+        case .refusedLowBattery, .autoStoppedLowBattery:
+            return "电量不足"
+        default:
+            return controller.statusTitle
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 StatusToggleButton(
-                    title: controller.statusTitle,
+                    title: statusPillTitle,
                     isActive: controller.isActive,
                     color: statusColor
                 ) {
                     controller.toggle()
                 }
-                Spacer(minLength: 6)
+                Spacer(minLength: 4)
                 BatteryTopBadge(power: refreshModel.power)
+                SettingsIconButton()
                 CopyPowerInfoButton(controller: controller)
                 ExitIconButton()
             }
@@ -99,6 +138,9 @@ struct MenuBarView: View {
                 PanelInfoRow(label: "电源", value: powerSourceText(refreshModel.power))
                 PanelInfoRow(label: "状态", value: statusSummary)
             }
+
+            GitHubFooter(stars: githubStats.stars)
+                .padding(.top, 8)
 
             #if DEBUG
             if !isPanelPreview {
@@ -304,6 +346,77 @@ struct ExitIconButton: View {
     }
 }
 
+struct SettingsIconButton: View {
+    @State private var hovering = false
+
+    var body: some View {
+        Button {
+            MacKeeperRuntime.shared.showSettingsWindow()
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
+                .frame(width: 26, height: 26)
+                .background(Circle().fill(Color.black.opacity(hovering ? 0.06 : 0)))
+                .overlay(Circle().stroke(Color.black.opacity(hovering ? 0.08 : 0), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(.easeOut(duration: 0.15), value: hovering)
+        .help("设置")
+        .accessibilityLabel("打开 MacKeeper 设置")
+    }
+}
+
+struct GitHubFooter: View {
+    let stars: Int?
+    @State private var hovering = false
+    private let projectURL = URL(string: "https://github.com/yx900210/mackeeper")!
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            Button {
+                NSWorkspace.shared.open(projectURL)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(nsImage: githubMarkImage())
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 12, height: 12)
+                        .opacity(hovering ? 0.78 : 0.56)
+                    Text("yx900210/mackeeper")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
+                }
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
+            .help("打开 GitHub 项目")
+            .accessibilityLabel("打开 GitHub 项目 yx900210/mackeeper")
+
+            HStack(spacing: 3) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color(red: 0.93, green: 0.70, blue: 0.16))
+                Text(stars.map(String.init) ?? "—")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(PanelPalette.secondaryText)
+                    .monospacedDigit()
+            }
+        }
+    }
+}
+
+func githubMarkImage() -> NSImage {
+    if let url = Bundle.main.url(forResource: "GitHubMark", withExtension: "png"),
+       let image = NSImage(contentsOf: url) {
+        return image
+    }
+    return NSImage(systemSymbolName: "link", accessibilityDescription: nil) ?? NSImage()
+}
+
 struct CopyPowerInfoButton: View {
     let controller: KeepAwakeController
     @State private var hovering = false
@@ -336,8 +449,9 @@ struct CopyPowerInfoButton: View {
 }
 
 func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
-    let snapshot = SystemProbe.snapshot()
-    let power = snapshot.power
+    let power = SystemProbe.powerInfo()
+    let customResult = SystemProbe.runCommand("/usr/bin/pmset", ["-g", "custom"])
+    let custom = PmsetParser.parseCustom(customResult.output)
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
@@ -348,17 +462,9 @@ func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
             "name": assertion.name
         ]
     }
-    let owners: [[String: Any]] = snapshot.assertions.owners.map { owner in
-        [
-            "pid": owner.pid,
-            "process": owner.process,
-            "type": owner.type,
-            "name": owner.name
-        ]
-    }
 
-    let payload: [String: Any] = [
-        "schema_version": 1,
+    var payload: [String: Any] = [
+        "schema_version": 2,
         "app": "MacKeeper",
         "app_version": version,
         "generated_at": formatter.string(from: Date()),
@@ -385,34 +491,45 @@ func powerDiagnosticsJSON(controller: KeepAwakeController) -> String {
             "battery_present": jsonBool(power.isPresent)
         ],
         "pmset": [
-            "battery": snapshot.customSettings.battery,
-            "ac": snapshot.customSettings.ac,
-            "live": snapshot.liveSettings
+            "battery": compactPmsetSettings(custom.battery),
+            "ac": compactPmsetSettings(custom.ac)
         ],
         "display": [
-            "asleep": snapshot.displayAsleep,
-            "screen_locked": jsonBool(snapshot.screen.locked),
-            "idle_seconds": snapshot.idleSeconds,
-            "lid_closed": jsonBool(snapshot.lid.closed),
-            "clamshell_causes_sleep": jsonBool(snapshot.lid.causesSleep)
-        ],
-        "assertions": [
-            "counts": snapshot.assertions.counts,
-            "owners": owners
-        ],
-        "sleep_stats": [
-            "sleep_count": jsonInt(snapshot.sleepStats.sleepCount),
-            "dark_wake_count": jsonInt(snapshot.sleepStats.darkWakeCount),
-            "user_wake_count": jsonInt(snapshot.sleepStats.userWakeCount)
-        ],
-        "probe_errors": snapshot.probeErrors
+            "asleep": SystemProbe.displayIsAsleep(),
+            "idle_seconds": (SystemProbe.idleSeconds() * 10).rounded() / 10
+        ]
     ]
+
+    if customResult.status != 0 {
+        payload["pmset_error"] = customResult.output
+    }
 
     guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted, .sortedKeys]),
           let string = String(data: data, encoding: .utf8) else {
         return "{}"
     }
     return string
+}
+
+private func compactPmsetSettings(_ settings: [String: String]) -> [String: String] {
+    let keys = [
+        "sleep",
+        "displaysleep",
+        "disksleep",
+        "powernap",
+        "standby",
+        "hibernatemode",
+        "lowpowermode",
+        "womp",
+        "ttyskeepawake"
+    ]
+    var compact: [String: String] = [:]
+    for key in keys {
+        if let value = settings[key] {
+            compact[key] = value
+        }
+    }
+    return compact
 }
 
 private func jsonInt(_ value: Int?) -> Any {
