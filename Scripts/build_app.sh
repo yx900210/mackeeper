@@ -48,6 +48,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
   <key>CFBundleExecutable</key><string>MacKeeperApp</string>
   <key>CFBundleIdentifier</key><string>$bundle_id</string>
+  <key>CFBundleIconFile</key><string>AppIcon.icns</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>$display_name</string>
   <key>CFBundlePackageType</key><string>APPL</string>
