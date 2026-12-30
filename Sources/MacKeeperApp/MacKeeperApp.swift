@@ -6,49 +6,11 @@ final class MacKeeperRuntime {
     static let shared = MacKeeperRuntime()
     let controller: KeepAwakeController
     let settingsModel: SettingsModel
-    private var settingsWindow: NSWindow?
 
     private init() {
         let controller = KeepAwakeController()
         self.controller = controller
         self.settingsModel = SettingsModel(controller: controller)
-    }
-
-    func showSettingsWindow() {
-        if let existing = settingsWindow {
-            existing.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-        let hosting = NSHostingView(rootView: SettingsView(model: settingsModel))
-        let size = hosting.fittingSize
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: size.width, height: size.height),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "MacKeeper 设置"
-        window.isReleasedWhenClosed = false
-        window.backgroundColor = .clear
-        window.isOpaque = false
-        window.hasShadow = true
-        window.isMovableByWindowBackground = true
-        window.contentView = hosting
-        if let screen = NSScreen.main {
-            let visible = screen.visibleFrame
-            window.setFrameOrigin(
-                NSPoint(
-                    x: visible.maxX - size.width - 12,
-                    y: visible.maxY - size.height - 10
-                )
-            )
-        } else {
-            window.center()
-        }
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow = window
     }
 }
 
@@ -72,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     private var diagnosticsWindow: NSWindow?
     private var panelPreviewWindow: NSWindow?
+    private var previewResizeTimer: Timer?
 
     func showPanelPreviewWindow() {
         if let existing = panelPreviewWindow {
@@ -96,6 +59,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         panelPreviewWindow = window
+
+        let timer = Timer(timeInterval: 0.15, repeats: true) { [weak window, weak hosting] _ in
+            guard let window, let hosting else { return }
+            let fitting = hosting.fittingSize
+            let frame = window.frame
+            if abs(fitting.height - frame.height) > 0.5 || abs(fitting.width - frame.width) > 0.5 {
+                let top = frame.maxY
+                window.setFrame(
+                    NSRect(x: frame.minX, y: top - fitting.height, width: fitting.width, height: fitting.height),
+                    display: true
+                )
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        previewResizeTimer = timer
     }
 
     func showDiagnosticsWindow() {

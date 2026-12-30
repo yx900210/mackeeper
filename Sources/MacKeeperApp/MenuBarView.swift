@@ -70,8 +70,10 @@ final class GitHubStatsModel: ObservableObject {
 
 struct MenuBarView: View {
     @ObservedObject var controller: KeepAwakeController
+    @ObservedObject private var settingsModel = MacKeeperRuntime.shared.settingsModel
     @StateObject private var refreshModel = PanelRefreshModel()
     @StateObject private var githubStats = GitHubStatsModel()
+    @State private var showSettings = false
     private let popoverWidth: CGFloat = 300
 
     private var isPanelPreview: Bool {
@@ -123,10 +125,24 @@ struct MenuBarView: View {
                 Spacer(minLength: 4)
                 BatteryTopBadge(power: refreshModel.power)
                 HStack(spacing: 3) {
-                    SettingsIconButton()
+                    SettingsIconButton(isOpen: showSettings) {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                            showSettings.toggle()
+                        }
+                    }
                     CopyPowerInfoButton(controller: controller)
                     ExitIconButton()
                 }
+            }
+
+            if showSettings {
+                Rectangle()
+                    .fill(PanelPalette.hairline)
+                    .frame(height: 1)
+                    .padding(.vertical, 8)
+
+                SettingsDrawer(model: settingsModel)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
 
             Rectangle()
@@ -138,11 +154,8 @@ struct MenuBarView: View {
                 PanelInfoRow(label: "设备", value: deviceInfoLine())
                 PanelInfoRow(label: "系统", value: systemInfoLine())
                 PanelInfoRow(label: "电源", value: powerSourceText(refreshModel.power))
-                PanelInfoRow(label: "状态", value: statusSummary)
+                StatusInfoRow(value: statusSummary, stars: githubStats.stars)
             }
-
-            GitHubFooter(stars: githubStats.stars)
-                .padding(.top, 8)
 
             #if DEBUG
             if !isPanelPreview {
@@ -349,35 +362,63 @@ struct ExitIconButton: View {
 }
 
 struct SettingsIconButton: View {
+    let isOpen: Bool
+    let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        Button {
-            MacKeeperRuntime.shared.showSettingsWindow()
-        } label: {
-            Image(systemName: "gearshape")
+        Button(action: action) {
+            Image(systemName: isOpen ? "gearshape.fill" : "gearshape")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9))
+                .foregroundStyle(
+                    isOpen
+                        ? Color.accentColor.opacity(hovering ? 1.0 : 0.92)
+                        : PanelPalette.secondaryText.opacity(hovering ? 1.25 : 0.9)
+                )
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(Color.black.opacity(hovering ? 0.06 : 0)))
-                .overlay(Circle().stroke(Color.black.opacity(hovering ? 0.08 : 0), lineWidth: 1))
+                .background(
+                    Circle().fill(
+                        isOpen
+                            ? Color.accentColor.opacity(hovering ? 0.16 : 0.10)
+                            : Color.black.opacity(hovering ? 0.06 : 0)
+                    )
+                )
+                .overlay(
+                    Circle().stroke(
+                        isOpen
+                            ? Color.accentColor.opacity(hovering ? 0.32 : 0.22)
+                            : Color.black.opacity(hovering ? 0.08 : 0),
+                        lineWidth: 1
+                    )
+                )
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.15), value: hovering)
-        .help("设置")
-        .accessibilityLabel("打开 MacKeeper 设置")
+        .animation(.easeOut(duration: 0.15), value: isOpen)
+        .help(isOpen ? "收起设置" : "打开设置")
+        .accessibilityLabel(isOpen ? "收起 MacKeeper 设置" : "打开 MacKeeper 设置")
     }
 }
 
-struct GitHubFooter: View {
+struct StatusInfoRow: View {
+    let value: String
     let stars: Int?
     @State private var hovering = false
     private let projectURL = URL(string: "https://github.com/yx900210/mackeeper")!
 
     var body: some View {
-        HStack(spacing: 6) {
-            Spacer(minLength: 0)
+        HStack(alignment: .center, spacing: 8) {
+            Text("状态")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(PanelPalette.secondaryText)
+                .frame(width: 42, alignment: .leading)
+            Text(value)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(PanelPalette.primaryText)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
             Button {
                 NSWorkspace.shared.open(projectURL)
             } label: {
