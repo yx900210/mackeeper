@@ -10,6 +10,7 @@ enum PanelPalette {
     static let hairline = Color.black.opacity(0.08)
     static let activeGreen = Color(red: 0.16, green: 0.72, blue: 0.36)
     static let lowOrange = Color(red: 0.94, green: 0.56, blue: 0.10)
+    static let lidOrange = Color(red: 0.94, green: 0.56, blue: 0.10)
 }
 
 /// Runs a main-runloop timer in common modes so power source changes and the
@@ -87,7 +88,7 @@ struct MenuBarView: View {
     private var statusColor: Color {
         switch controller.status {
         case .active:
-            return PanelPalette.activeGreen
+            return settingsModel.lidCloseAwake ? PanelPalette.lidOrange : PanelPalette.activeGreen
         case .inactive:
             return Color.black.opacity(0.34)
         case .refusedLowBattery, .autoStoppedLowBattery:
@@ -98,12 +99,16 @@ struct MenuBarView: View {
     private var statusSummary: String {
         if controller.isActive, let startedAt = controller.startedAt {
             let duration = refreshModel.now.timeIntervalSince(startedAt)
-            return "\(controller.statusTitle) · \(formatDuration(duration))"
+            let label = settingsModel.lidCloseAwake ? "合盖已激活" : controller.statusTitle
+            return "\(label) · \(formatDuration(duration))"
         }
         return controller.statusTitle
     }
 
     private var statusPillTitle: String {
+        if controller.isActive, settingsModel.lidCloseAwake {
+            return "合盖已激活"
+        }
         switch controller.status {
         case .refusedLowBattery, .autoStoppedLowBattery:
             return "电量不足"

@@ -58,11 +58,9 @@ final class MacKeeperRuntime {
             case .on:
                 self.settingsModel.lidCloseAwakeMessage = nil
             case .preparedInactive:
-                self.settingsModel.lidCloseAwakeMessage = "激活后生效"
+                self.settingsModel.lidCloseAwakeMessage = nil
             case .off:
-                if self.settingsModel.lidCloseAwakeMessage == "激活后生效" {
-                    self.settingsModel.lidCloseAwakeMessage = nil
-                }
+                break
             case .authorizationFailed:
                 self.settingsModel.setLidCloseAwake(false)
                 self.settingsModel.lidCloseAwakeMessage = "未完成管理员授权"
@@ -181,21 +179,32 @@ struct MacKeeperApp: App {
 
 struct MenuBarIcon: View {
     @ObservedObject var controller: KeepAwakeController
+    @ObservedObject private var settingsModel = MacKeeperRuntime.shared.settingsModel
+
+    private var label: String {
+        if controller.isActive {
+            return settingsModel.lidCloseAwake ? "MacKeeper：合盖已激活" : "MacKeeper：已激活"
+        }
+        return "MacKeeper：未激活"
+    }
 
     var body: some View {
-        Image(nsImage: controller.isActive ? StatusIconImage.active : StatusIconImage.inactive)
+        Image(nsImage: controller.isActive
+            ? (settingsModel.lidCloseAwake ? StatusIconImage.activeLid : StatusIconImage.active)
+            : StatusIconImage.inactive)
             .renderingMode(.original)
-            .accessibilityLabel(controller.isActive ? "MacKeeper：已激活" : "MacKeeper：未激活")
-            .help(controller.isActive ? "MacKeeper：已激活" : "MacKeeper：未激活")
+            .accessibilityLabel(label)
+            .help(label)
     }
 }
 
 enum StatusIconImage {
-    static let active: NSImage = make(active: true)
-    static let inactive: NSImage = make(active: false)
+    static let active: NSImage = make(active: true, lidAwake: false)
+    static let activeLid: NSImage = make(active: true, lidAwake: true)
+    static let inactive: NSImage = make(active: false, lidAwake: false)
 
-    private static func make(active: Bool) -> NSImage {
-        let tint = active ? NSColor.systemGreen : NSColor.systemGray
+    private static func make(active: Bool, lidAwake: Bool) -> NSImage {
+        let tint = active ? (lidAwake ? NSColor.systemOrange : NSColor.systemGreen) : NSColor.systemGray
         let symbolName = active ? "bolt.fill" : "bolt.slash"
         let configuration = NSImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
             .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))

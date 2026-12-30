@@ -117,20 +117,25 @@ struct SettingsDrawer: View {
                 }
 
                 HStack {
-                    Text("启动时默认激活")
+                    Text("启动时激活")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(PanelPalette.secondaryText)
                     Spacer()
                     CompactSwitch(
                         isOn: model.activateOnLaunch,
-                        label: "启动时默认激活"
+                        label: "启动时激活"
                     ) { model.setActivateOnLaunch($0) }
                 }
 
-                HStack {
+                HStack(spacing: 5) {
                     Text("合盖不休眠")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(PanelPalette.secondaryText)
+                    Image(systemName: "questionmark.circle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(PanelPalette.secondaryText)
+                        .help("激活时阻止合盖休眠，让后台任务与网络继续运行；使用系统级 pmset disablesleep，首次需管理员授权，停用或退出自动恢复")
+                        .accessibilityLabel("合盖不休眠说明")
                     Spacer()
                     CompactSwitch(
                         isOn: model.lidCloseAwake,
