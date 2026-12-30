@@ -34,7 +34,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     private var diagnosticsWindow: NSWindow?
     private var panelPreviewWindow: NSWindow?
-    private var previewResizeTimer: Timer?
 
     func showPanelPreviewWindow() {
         if let existing = panelPreviewWindow {
@@ -73,7 +72,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
-        previewResizeTimer = timer
     }
 
     func showDiagnosticsWindow() {

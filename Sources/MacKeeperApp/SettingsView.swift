@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 import Combine
 import ServiceManagement
 import MacKeeperCore

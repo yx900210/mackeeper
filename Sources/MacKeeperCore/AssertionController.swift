@@ -122,14 +122,6 @@ public final class AssertionController {
         return .success(assertion)
     }
 
-    @discardableResult
-    public func releaseUserActivity() -> Bool {
-        guard let assertion = userActivityAssertion else { return true }
-        let released = release(assertion)
-        userActivityAssertion = nil
-        return released
-    }
-
     /// Releases every assertion held by this controller. Returns false if any
     /// IOKit release call failed.
     @discardableResult

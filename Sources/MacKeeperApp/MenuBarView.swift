@@ -98,7 +98,7 @@ struct MenuBarView: View {
     private var statusSummary: String {
         if controller.isActive, let startedAt = controller.startedAt {
             let duration = refreshModel.now.timeIntervalSince(startedAt)
-            return "\(controller.statusTitle) · \(formatPanelDuration(duration))"
+            return "\(controller.statusTitle) · \(formatDuration(duration))"
         }
         return controller.statusTitle
     }
@@ -649,7 +649,7 @@ func powerSourceText(_ power: PowerInfo) -> String {
     return "电源状态未知"
 }
 
-func formatPanelDuration(_ seconds: TimeInterval) -> String {
+func formatDuration(_ seconds: TimeInterval) -> String {
     let total = max(0, Int(seconds))
     let hours = total / 3600
     let minutes = (total % 3600) / 60
@@ -779,16 +779,5 @@ func formatDateTime(_ date: Date) -> String {
     let formatter = DateFormatter()
     formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
     return formatter.string(from: date)
-}
-
-func formatDuration(_ seconds: TimeInterval) -> String {
-    let total = Int(seconds)
-    let hours = total / 3600
-    let minutes = (total % 3600) / 60
-    let secs = total % 60
-    if hours > 0 {
-        return String(format: "%d:%02d:%02d", hours, minutes, secs)
-    }
-    return String(format: "%d:%02d", minutes, secs)
 }
 #endif

@@ -285,9 +285,11 @@ public final class KeepAwakeController: ObservableObject {
     }
 
     private func appendLog(_ message: String) {
+        #if DEBUG
         logEntries.append(LogEntry(message: message))
         if logEntries.count > 200 {
             logEntries.removeFirst(logEntries.count - 200)
         }
+        #endif
     }
 }
